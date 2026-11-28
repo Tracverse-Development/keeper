@@ -8,6 +8,25 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.21.2] - 2026-11-28
+
+Every ability tried on a fresh Mac, and what fell short fixed.
+
+### Added
+- **This week and next week.** "What's on next week?" and "what does my week look like?" show your
+  calendar and reminders for the week, each with its day.
+- **Play your own videos by name.** "Play Holiday clip" or "play my holiday video" finds it in your
+  folders, ready to play.
+- **Routines in one go.** "Save a routine called garden check: what are my reminders" keeps it
+  without doing it first; "forget the routine garden check" lets it go.
+
+### Fixed
+- Adding an event with only its start (or a length in minutes) now works: it lasts an hour unless
+  you say otherwise (FIX-0063).
+- "Make a note called Shopping: milk, eggs" titles the note "Shopping" (FIX-0063).
+- With nothing to play in Music, your keeper says so instead of "Music is playing" (FIX-0063).
+- An all-day event on another day shows that day in the agenda.
+
 ## [0.21.1] - 2026-11-28
 
 Your files, the web and your music, all inside Keeper, just by asking.
