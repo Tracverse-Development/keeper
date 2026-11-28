@@ -1,5 +1,6 @@
 //! Routines by word (`memory::routines`): after the keeper did something, "save that as my
-//! Friday tidy routine" keeps the request under a name (`save-routine`); "what routines do I
+//! Friday tidy routine" keeps the request under a name (`save-routine`), and "save a routine
+//! called garden check: what's the weather" keeps the request given; "what routines do I
 //! have" lists them (`list-routines`); "forget my Friday tidy routine" erases one
 //! (`forget-routine`). Instant-only abilities: only these words run them, in every mode.
 //!
@@ -34,7 +35,7 @@ pub const ABILITIES: &[Ability] = &[
     },
     Ability {
         id: "save-routine",
-        how: "\"save that as my Friday tidy routine\": keeps the last real request under a name",
+        how: "\"save that as my Friday tidy routine\": keeps the last real request under a name; \"save a routine called garden check: what's the weather\" keeps the request given",
         access: Access::Memory,
         platforms: ALL, modes: &[], instant: Instant::Only(save_words),
         run: |input, cx| Box::pin(save(input, cx)),
@@ -45,9 +46,12 @@ pub const ABILITIES: &[Ability] = &[
 /// routine called Friday tidy"): without it, "save that as a PDF" or "remember that as my
 /// password" would be taken (review finding).
 const SAVE: &str = r"(?i)^(?:please\s+)?(?:save|keep|remember)\s+(?:that|this|it)\s+as\s+(?:a\s+routine\s+(?:called|named)\s+(.{2,60}?)|(?:my|a|the)\s+(.{2,60}?)\s+routine)\s*[.!]?$";
+/// A routine and its request in one go: "save a routine called garden check: what's the weather",
+/// "make a routine named backup that copies my documents to the drive".
+const DEFINE: &str = r"(?i)^(?:please\s+)?(?:save|make|create|add)\s+(?:a\s+|my\s+)?(?:new\s+)?routine\s+(?:called|named)\s+(.{2,60}?)\s*(?::|,|\s+that\s+(?:does|is|says)?\s*|\s+to\s+)\s*(.{3,300}?)\s*[.!]?$";
 const RUN: &str = r"(?i)^(?:please\s+)?(?:run|do|start)\s+(?:my\s+|the\s+)?(.{2,60}?)(?:\s+routine)?\s*[.!]?$";
 const LIST: &str = r"(?i)^(?:please\s+)?(?:what routines do i have|(?:show|list)(?: me)? my routines|my routines)\s*[?.!]?$";
-const FORGET: &str = r"(?i)^(?:please\s+)?(?:forget|delete|remove)\s+(?:my\s+|the\s+)?(.{2,60}?)\s+routine\s*[.!]?$";
+const FORGET: &str = r"(?i)^(?:please\s+)?(?:forget|delete|remove)\s+(?:my\s+|the\s+)?(.{2,60}?)\s+routine\s*[.!]?$|^(?:please\s+)?(?:forget|delete|remove)\s+(?:my|the)\s+routine\s+(?:called\s+|named\s+)?(.{2,60}?)\s*[.!]?$";
 
 /// The routine name a phrase captures, cleaned (None: not usable as a name).
 fn named(pattern: &'static OnceLock<Regex>, source: &str, said: &str) -> Option<String> {
@@ -75,6 +79,11 @@ fn forget_words(said: &str) -> Option<serde_json::Value> {
 }
 
 fn save_words(said: &str) -> Option<serde_json::Value> {
+    static D: OnceLock<Regex> = OnceLock::new();
+    if let Some(c) = instant::pattern(&D, DEFINE).captures(said.trim()) {
+        let name = clean_name(&c[1])?;
+        return Some(json!({ "name": name, "request": c[2].trim() }));
+    }
     static S: OnceLock<Regex> = OnceLock::new();
     named(&S, SAVE, said).map(|name| json!({ "name": name }))
 }
@@ -104,6 +113,9 @@ async fn forget(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
 async fn save(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     let name = input::text(input, "name")?;
     let memory = cx.memory;
+    if let Some(request) = input::optional(input, "request") {
+        return keep(memory, name, request).await;
+    }
     // "That" is the latest real request in this keeper's memory.
     // Hot memory first: it already holds the message just before this one, which may not have
     // reached the node yet (seen in the end-to-end smoke: "that" was one request too old).
@@ -115,10 +127,18 @@ async fn save(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
         },
     };
     let Some(last) = turns.iter().find(|t| savable(&t.said)) else { return Ok(Done::said("There's nothing to save yet. Ask me to do something first.")) };
+    keep(memory, name, &last.said).await
+}
+
+/// Keeps `request` as the routine `name` (at most `MOST` routines; the same name replaces).
+async fn keep(memory: &Memory, name: &str, request: &str) -> Result<Done> {
+    if !savable(request) {
+        return Ok(Done::said("That isn't something I can do as a routine. Say what you want done."));
+    }
     if memory.routines().await.is_ok_and(|l| l.len() >= MOST && !l.iter().any(|r| r.id == id_of(name))) {
         return Ok(Done::said(format!("You already have {MOST} routines. Forget one first.")));
     }
-    let Some(routine) = Routine::new(name, &last.said, &time::now_iso()) else { return Ok(Done::said("That name won't work. Try a short name like Friday tidy.")) };
+    let Some(routine) = Routine::new(name, request, &time::now_iso()) else { return Ok(Done::said("That name won't work. Try a short name like Friday tidy.")) };
     Ok(Done::said(match memory.save_routine(&routine).await {
         Ok(()) => format!("Saved as {}. Say \"run my {}\" and I'll do this again: {}", routine.name, routine.name, routine.request),
         Err(_) => "I couldn't save that routine just now. Try again in a moment.".into(),
@@ -153,6 +173,11 @@ mod tests {
         assert_eq!(named(&F, FORGET, "forget my Friday tidy routine").as_deref(), Some("Friday tidy"));
         assert_eq!(named(&F, FORGET, "forget my sister's birthday"), None, "forgetting a fact is not forgetting a routine");
         assert!(Regex::new(LIST).unwrap().is_match("What routines do I have?"));
+        // The sweep: both went elsewhere.
+        assert_eq!(named(&F, FORGET, "forget the routine garden check").as_deref(), Some("garden check"));
+        assert_eq!(save_words("save a routine called garden check: what's the weather and what are my reminders"), Some(json!({ "name": "garden check", "request": "what's the weather and what are my reminders" })));
+        assert_eq!(save_words("make a routine named backup that copies my documents to the drive"), Some(json!({ "name": "backup", "request": "copies my documents to the drive" })));
+        assert_eq!(save_words("save that as my Friday tidy routine"), Some(json!({ "name": "Friday tidy" })));
     }
 
     #[test]

@@ -115,52 +115,75 @@ pub fn panel(id: &str, title: &str, items: Vec<AgendaItem>) -> Panel {
     Panel::Agenda { id: id.into(), title: title.into(), items }
 }
 
-/// Which day a person asked about.
+/// Which day (or week, Monday to Sunday) a person asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Day {
     Today,
     Tomorrow,
+    ThisWeek,
+    NextWeek,
 }
 
 impl Day {
-    /// "today" / "tomorrow" (any case); anything else is None.
+    /// "today" / "tomorrow" / "this week" / "next week" (any case); anything else is None.
     pub fn from_words(words: &str) -> Option<Day> {
-        match words.trim().to_lowercase().as_str() {
+        match words.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase().as_str() {
             "" | "today" => Some(Day::Today),
             "tomorrow" => Some(Day::Tomorrow),
+            "this week" | "week" => Some(Day::ThisWeek),
+            "next week" => Some(Day::NextWeek),
             _ => None,
         }
     }
 
-    /// The span to read for that day, in the person's own time: today from now to midnight
-    /// (what is still ahead), tomorrow from midnight to midnight.
+    /// A week's span or a day's: a week's rows carry their day ("Mon 9:00 AM"), a day's only
+    /// its clock.
+    pub fn is_week(self) -> bool {
+        matches!(self, Day::ThisWeek | Day::NextWeek)
+    }
+
+    /// The span to read, in the person's own time: today from now to midnight (what is still
+    /// ahead), tomorrow from midnight to midnight, this week from now to Monday's midnight, next
+    /// week from that Monday to the one after.
     pub fn span(self, now: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>) {
         let today = now.with_timezone(&Local).date_naive();
         let midnight = |d: NaiveDate| Local.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap_or_default()).earliest().map(|t| t.with_timezone(&Utc)).unwrap_or(now);
+        let monday = next_monday(today);
         match self {
             Day::Today => (now, midnight(today + Duration::days(1))),
             Day::Tomorrow => (midnight(today + Duration::days(1)), midnight(today + Duration::days(2))),
+            Day::ThisWeek => (now, midnight(monday)),
+            Day::NextWeek => (midnight(monday), midnight(monday + Duration::days(7))),
         }
     }
 
-    /// The panel's title: "Today" or "Tomorrow, Saturday 28 November".
+    /// The panel's title: "Today", "Tomorrow, Saturday 28 November", "This week" or "Next
+    /// week, from Monday 30 November".
     pub fn title(self, now: DateTime<Utc>) -> String {
+        let today = now.with_timezone(&Local).date_naive();
+        let named = |d: NaiveDate| format!("{} {} {}", d.format("%A"), d.day(), d.format("%B"));
         match self {
             Day::Today => "Today".into(),
-            Day::Tomorrow => {
-                let d = now.with_timezone(&Local).date_naive() + Duration::days(1);
-                format!("Tomorrow, {} {} {}", d.format("%A"), d.day(), d.format("%B"))
-            }
+            Day::Tomorrow => format!("Tomorrow, {}", named(today + Duration::days(1))),
+            Day::ThisWeek => "This week".into(),
+            Day::NextWeek => format!("Next week, from {}", named(next_monday(today))),
         }
     }
 
-    /// "today" / "tomorrow", for sentences.
+    /// "today" / "tomorrow" / "this week" / "next week", for sentences.
     pub fn word(self) -> &'static str {
         match self {
             Day::Today => "today",
             Day::Tomorrow => "tomorrow",
+            Day::ThisWeek => "this week",
+            Day::NextWeek => "next week",
         }
     }
+}
+
+/// The Monday after `day` (a week runs Monday to Sunday; on a Monday, the one a week later).
+fn next_monday(day: NaiveDate) -> NaiveDate {
+    day + Duration::days(7 - i64::from(day.weekday().num_days_from_monday()))
 }
 
 #[cfg(test)]
@@ -212,6 +235,17 @@ mod tests {
         assert_eq!(Day::Tomorrow.title(now), "Tomorrow, Saturday 28 November");
         assert_eq!(Day::from_words("Tomorrow"), Some(Day::Tomorrow));
         assert_eq!(Day::from_words("next year"), None);
+    }
+
+    #[test]
+    fn a_week_runs_to_monday_and_next_week_is_the_seven_days_after() {
+        let friday = local(2026, 11, 27, 15, 0);
+        assert_eq!(Day::ThisWeek.span(friday), (friday, local(2026, 11, 30, 0, 0)));
+        assert_eq!(Day::NextWeek.span(friday), (local(2026, 11, 30, 0, 0), local(2026, 12, 7, 0, 0)));
+        assert_eq!(Day::NextWeek.title(friday), "Next week, from Monday 30 November");
+        let monday = local(2026, 11, 30, 9, 0);
+        assert_eq!(Day::ThisWeek.span(monday).1, local(2026, 12, 7, 0, 0), "on a Monday, this week is the whole week");
+        assert_eq!(Day::from_words("Next  Week"), Some(Day::NextWeek));
     }
 
     #[test]

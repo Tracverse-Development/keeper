@@ -66,7 +66,11 @@ pub async fn find_movies(input: &serde_json::Value, _cx: &Cx<'_>) -> Result<Done
     let home = dirs::home_dir().ok_or_else(|| DeskError::Io("I couldn't find your home folder.".into()))?;
     // Movies are looked for where people keep them; songs (Music) are for play-file by name.
     let folders: Vec<PathBuf> = FOLDERS.iter().filter(|f| **f != "Music").map(|f| home.join(f)).collect();
-    let hits = crate::pim::files_of_type("public.movie", name, &folders, local_media::is_video, MAX_MOVIES).await?;
+    let mut hits = crate::pim::files_of_type("public.movie", name, &folders, local_media::is_video, MAX_MOVIES).await?;
+    // "Holiday clip" may be the file "Holiday clip.mp4" or just "Holiday.mp4".
+    if let (true, Some(shorter)) = (hits.is_empty(), name.and_then(super::without_kind)) {
+        hits = crate::pim::files_of_type("public.movie", Some(shorter), &folders, local_media::is_video, MAX_MOVIES).await?;
+    }
     let playable: Vec<PathBuf> = hits.iter().filter_map(|h| local_media::playable(&h.path)).collect();
     let Some((first, rest)) = playable.split_first() else {
         let what = name.map(|n| format!("videos called {n}")).unwrap_or_else(|| "videos I can play".into());

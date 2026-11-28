@@ -3,9 +3,10 @@
 
 use crate::kernel::{DeskError, Result};
 
-/// A required, non-empty text field, trimmed. Missing: "That needs a {key}."
+/// A required, non-empty text field, trimmed. Missing: "That needs a {key}." ("an end").
 pub fn text<'a>(input: &'a serde_json::Value, key: &str) -> Result<&'a str> {
-    optional(input, key).ok_or_else(|| DeskError::Invalid(format!("That needs a {key}.")))
+    let article = if key.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    optional(input, key).ok_or_else(|| DeskError::Invalid(format!("That needs {article} {key}.")))
 }
 
 /// An optional text field, trimmed; None when missing or empty.
@@ -45,7 +46,7 @@ mod tests {
     fn a_missing_or_blank_field_says_what_it_needs() {
         let input = json!({ "name": "  Notes ", "empty": "  " });
         assert_eq!(super::text(&input, "name").unwrap(), "Notes");
-        assert_eq!(super::text(&input, "empty").unwrap_err().to_string(), "That needs a empty.");
+        assert_eq!(super::text(&input, "empty").unwrap_err().to_string(), "That needs an empty.");
         assert!(super::optional(&input, "missing").is_none());
     }
 

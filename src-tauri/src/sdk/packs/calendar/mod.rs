@@ -1,4 +1,4 @@
-//! The person's time: "what's on today / tomorrow" (`upcoming`: calendar events and reminders in
+//! The person's time: "what's on today / tomorrow / next week" (`upcoming`: calendar events and reminders in
 //! one agenda), and the heads-up before each event (`heads_up`, a watch). Events are read on this
 //! computer through `pim` and never sent anywhere. (Adding an event is `add-event`, in `personal`.)
 
@@ -14,19 +14,21 @@ use crate::pim::{Access as PimAccess, Event};
 
 pub const ABILITIES: &[Ability] = &[Ability {
     id: "upcoming",
-    how: "{\"day\": \"tomorrow\"} shows what's on that day (\"today\" or \"tomorrow\"): calendar events and reminders together, in time order, as an agenda",
+    how: "{\"day\": \"tomorrow\"} shows what's on that day (\"today\", \"tomorrow\", \"this week\" or \"next week\"): calendar events and reminders together, in time order, as an agenda",
     access: Access::Personal,
     platforms: ALL, modes: &["assistant", "companion"], instant: Instant::Also(tomorrow_words),
     run: |input, cx| Box::pin(upcoming(input, cx)),
 }];
 
-/// "What's on tomorrow?", "what do I have tomorrow?" (whole phrasings; "what's on today" is the
-/// morning brief).
-const TOMORROW_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) on (?:for )?tomorrow|what do i have (?:on |going on )?tomorrow|what(?:'s| is) (?:my day|happening) tomorrow)\s*[?.!]?$";
+/// "What's on tomorrow?", "what do I have next week?", "what's my week look like" (whole
+/// phrasings; "what's on today" is the morning brief, "how was my week" the week's review).
+const AHEAD_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) on (?:for )?|what do i have (?:on |going on )?|what(?:'s| is) happening |what(?:'s| is) (?:my day|my schedule) )(tomorrow|this week|next week)\s*[?.!]?$|^(?:please\s+)?what(?:'s| is| does) my (week|next week) look(?:ing)? like\s*[?.!]?$";
 
 fn tomorrow_words(said: &str) -> Option<serde_json::Value> {
     static R: OnceLock<Regex> = OnceLock::new();
-    instant::pattern(&R, TOMORROW_ASKS).is_match(said.trim()).then(|| serde_json::json!({ "day": "tomorrow" }))
+    let c = instant::pattern(&R, AHEAD_ASKS).captures(said.trim())?;
+    let when = c.get(1).or_else(|| c.get(2))?.as_str().to_lowercase();
+    Some(serde_json::json!({ "day": if when == "week" { "this week".to_string() } else { when } }))
 }
 
 /// The calendar's events between two instants, read only with the person's permission, and the
@@ -70,6 +72,8 @@ pub fn day_words(day: agenda::Day, events: usize, reminders: usize, first: Optio
     let lead = match day {
         agenda::Day::Today => "Still ahead today",
         agenda::Day::Tomorrow => "Tomorrow",
+        agenda::Day::ThisWeek => "Still ahead this week",
+        agenda::Day::NextWeek => "Next week",
     };
     match first {
         Some((title, at)) => format!("{lead} you have {what}. First: {title}, {at}."),
@@ -78,13 +82,14 @@ pub fn day_words(day: agenda::Day, events: usize, reminders: usize, first: Optio
 }
 
 async fn upcoming(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
-    let day = agenda::Day::from_words(input::optional(input, "day").unwrap_or("today")).ok_or_else(|| DeskError::Invalid("I can show today or tomorrow.".into()))?;
+    let day = agenda::Day::from_words(input::optional(input, "day").unwrap_or("today")).ok_or_else(|| DeskError::Invalid("I can show today, tomorrow, this week or next week.".into()))?;
     let now = time::now();
     let (from, to) = day.span(now);
     let (events, note) = read_events(cx.app, from, to, true).await;
     let reminders: Vec<_> = super::reminders::upcoming(cx).await.into_iter().filter(|r| time::parse_iso(&r.due_at).is_some_and(|d| d >= from && d < to)).collect();
-    // Labelled from the day's own start: every row is on that day, so each shows just its clock.
-    let rows = agenda::rows(&events, &reminders, from);
+    // A day's rows are labelled from its own start, so each shows just its clock; a week's from
+    // now, so each names its day ("Mon 9:00 AM").
+    let rows = agenda::rows(&events, &reminders, if day.is_week() { now } else { from });
     let first = agenda::first(&events, &reminders, now);
     let mut summary = day_words(day, events.len(), reminders.len(), first.as_ref().map(|(t, a)| (t.as_str(), a.as_str())));
     if let Some(note) = note {
@@ -103,6 +108,11 @@ mod tests {
         assert_eq!(super::tomorrow_words("What's on tomorrow?").unwrap()["day"], "tomorrow");
         assert_eq!(super::tomorrow_words("what do I have tomorrow").unwrap()["day"], "tomorrow");
         assert_eq!(super::tomorrow_words("what's on tomorrow's news"), None);
+        // The sweep: "what's on next week" went to the mind.
+        assert_eq!(super::tomorrow_words("what's on next week").unwrap()["day"], "next week");
+        assert_eq!(super::tomorrow_words("What do I have this week?").unwrap()["day"], "this week");
+        assert_eq!(super::tomorrow_words("what does my week look like").unwrap()["day"], "this week");
+        assert_eq!(super::tomorrow_words("how was my week"), None, "the week's review");
     }
 
     #[test]

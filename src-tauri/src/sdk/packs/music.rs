@@ -35,6 +35,8 @@ fn music_words(said: &str) -> Option<Value> {
     patterns.iter().zip(ASKS).find(|(r, _)| r.is_match(said)).map(|(_, (_, what))| json!({ "do": what }))
 }
 
+const NOTHING_PLAYS: &str = "I asked Music to play, but nothing is playing. Its library may be empty: add some songs to Music first.";
+
 async fn music(input: &Value) -> Result<Done> {
     let what = match input::text(input, "do")? {
         "play" => MusicDo::Play,
@@ -54,8 +56,10 @@ async fn music(input: &Value) -> Result<Done> {
     Ok(Done::said(match (what, now) {
         (MusicDo::Pause, _) => "Paused.".to_string(),
         (_, Some(song)) => format!("Playing {song}."),
-        (MusicDo::Play, None) => "Music is playing.".to_string(),
-        (_, None) => "Done.".to_string(),
+        // Nothing reported as playing: never claim it plays (the sweep's empty library said
+        // "Music is playing." and "Done.").
+        (MusicDo::Play, None) => NOTHING_PLAYS.to_string(),
+        (_, None) => "I asked Music to change the song, but nothing is playing now.".to_string(),
     }))
 }
 

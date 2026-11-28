@@ -27,6 +27,7 @@ const AWAKE_STOP: &str = r"(?i)^(?:please\s+)?(?:stop\s+keeping\s+(?:my\s+|the\s
 const SCREENSHOT: &str = r"(?i)^(?:please\s+)?(?:take|grab|make)\s+a\s+screenshot(?:\s+of\s+(?:my|the)\s+(?:whole\s+)?screen)?\s*[.!]?$";
 const LOCK: &str = r"(?i)^(?:please\s+)?lock\s+(?:my\s+|the\s+|this\s+)?(?:screen|mac|computer|laptop)\s*[.!]?$";
 const DISPLAY_OFF: &str = r"(?i)^(?:please\s+)?(?:(?:turn|switch)\s+off|sleep)\s+(?:my\s+|the\s+)?(?:display|screen|monitor)(?:\s+now)?\s*[.!]?$|^(?:please\s+)?put\s+(?:my\s+|the\s+)?(?:display|screen|monitor)\s+to\s+sleep\s*[.!]?$";
+const NOTE_TITLED: &str = r"(?i)^(?:called|titled|named)\s+(.{1,80}?)(?:\s*[:,]\s*(.+))?$";
 const NOTE: &str = r"(?i)^(?:please\s+)?(?:(?:make|create|take|write)\s+(?:a\s+)?(?:new\s+)?note|new\s+note)(?:\s*[:,]\s*|\s+(?:saying|that\s+says)\s+|\s+)(.+)$|^(?:please\s+)?note\s+that\s+(.+)$";
 const SHORTCUT: &str = r"(?i)^(?:please\s+)?run\s+(?:my\s+|the\s+)?(.{1,60}?)\s+shortcut\s*[.!]?$|^(?:please\s+)?run\s+(?:the\s+)?shortcut\s+(?:called\s+|named\s+)?(.{1,60}?)\s*[.!]?$";
 
@@ -89,6 +90,14 @@ pub fn note_words(said: &str) -> Option<Value> {
     static R: OnceLock<Regex> = OnceLock::new();
     let c = instant::pattern(&R, NOTE).captures(said.trim())?;
     let text = first_group(&c)?.trim().to_string();
+    // "make a note called Shopping: milk, eggs" is a title and its text (the sweep's note was
+    // titled "called Shopping: …").
+    static T: OnceLock<Regex> = OnceLock::new();
+    if let Some(t) = instant::pattern(&T, NOTE_TITLED).captures(&text) {
+        let title = instant::clean(&t[1]);
+        let body = t.get(2).map(|b| b.as_str().trim()).filter(|b| !b.is_empty()).unwrap_or(&title).to_string();
+        return Some(json!({ "title": title, "text": body }));
+    }
     (!text.is_empty()).then(|| json!({ "text": text }))
 }
 
@@ -135,6 +144,8 @@ mod tests {
         assert_eq!(note_words("note that the boiler was serviced"), Some(json!({ "text": "the boiler was serviced" })));
         assert_eq!(note_words("new note Shopping list"), Some(json!({ "text": "Shopping list" })));
         assert_eq!(note_words("what's a note"), None);
+        assert_eq!(note_words("make a note called Shopping: milk, eggs, basil"), Some(json!({ "title": "Shopping", "text": "milk, eggs, basil" })));
+        assert_eq!(note_words("new note titled Ideas"), Some(json!({ "title": "Ideas", "text": "Ideas" })));
         assert_eq!(shortcut_words("run my Morning routine shortcut"), Some(json!({ "name": "Morning routine" })));
         assert_eq!(shortcut_words("run the shortcut Log water"), Some(json!({ "name": "Log water" })));
         assert_eq!(shortcut_words("run the shortcut --input-path /etc/passwd"), None);

@@ -97,6 +97,20 @@ mod tests {
         assert_eq!(choices[0].url, "https://www.youtube.com/watch?v=GkjAuVW7eds");
     }
 
+    // The sweep: "play Holiday clip" went to the mind.
+    #[test]
+    fn a_named_video_of_their_own_is_asked_for_by_name() {
+        assert_eq!(movies_words("play Holiday clip"), Some(serde_json::json!({ "name": "Holiday clip" })));
+        assert_eq!(movies_words("play my holiday video"), Some(serde_json::json!({ "name": "holiday video" })));
+        assert_eq!(movies_words("play beach day.mp4"), Some(serde_json::json!({ "name": "beach day.mp4" })));
+        assert_eq!(movies_words("find my movies"), Some(serde_json::json!({})));
+        for mind in ["play some jazz", "play chess", "play my video", "play a funny cat video", "play a short video about volcanoes", "play my music"] {
+            assert_eq!(movies_words(mind), None, "{mind}");
+        }
+        assert_eq!(without_kind("Holiday clip"), Some("Holiday"));
+        assert_eq!(without_kind("Holiday"), None);
+    }
+
     #[test]
     fn nothing_readable_falls_back_to_the_search_page() {
         let Some(Panel::Web { url, .. }) = search_panel("how volcanoes erupt") else { panic!("a web panel") };
@@ -118,9 +132,30 @@ mod tests {
 /// "Find my movies", "show me my videos", "play my films": the person's own videos, newest first.
 const MOVIES_ASKS: &str = r"(?i)^(?:please\s+)?(?:find|show(?: me)?|list|play|where are)\s+my\s+(?:home\s+)?(?:movies|videos|films)\s*[?.!]?$";
 
+/// "Play Holiday clip", "play my holiday video", "play beach.mp4": one of the person's own videos
+/// by name. Only names that end in a kind of video or carry a media extension, so "play some
+/// jazz" or "play chess" stay with the mind.
+const NAMED_ASKS: &str = r"(?i)^(?:please\s+)?(?:play|watch|show(?:\s+me)?|open)\s+(?:my\s+|the\s+)?((?:[\w'-]+\s+){0,5}?(?:clip|video|movie|film)|[\w' -]{1,60}\.(?:mp4|m4v|mov))\s*[?.!]?$";
+
 fn movies_words(said: &str) -> Option<serde_json::Value> {
     static R: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    crate::sdk::instant::whole(&R, MOVIES_ASKS, said)
+    if let Some(all) = crate::sdk::instant::whole(&R, MOVIES_ASKS, said) {
+        return Some(all);
+    }
+    static N: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let c = crate::sdk::instant::pattern(&N, NAMED_ASKS).captures(said.trim())?;
+    let name = crate::sdk::instant::clean(&c[1]);
+    // A name has words before its kind ("video" alone names nothing), and "a funny cat video" is
+    // one to find on YouTube (`find-video`), not a file.
+    let article = name.split_whitespace().next().is_some_and(|w| ["a", "an", "some", "any"].contains(&w.to_lowercase().as_str()));
+    (!article && (without_kind(&name).is_some_and(|rest| !rest.is_empty()) || name.contains('.'))).then(|| serde_json::json!({ "name": name }))
+}
+
+/// A name without its last word when that word only says what kind of file it is ("holiday
+/// video" is the file "Holiday.mp4"); None when there is no such word.
+pub fn without_kind(name: &str) -> Option<&str> {
+    let (rest, last) = name.trim().rsplit_once(char::is_whitespace)?;
+    matches!(last.to_lowercase().as_str(), "clip" | "video" | "movie" | "film").then_some(rest.trim())
 }
 
 /// The words that mean the person's videos, not a file by that name ("find my movies").
