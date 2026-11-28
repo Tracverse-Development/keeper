@@ -61,16 +61,22 @@ pub(super) async fn find(app: &tauri::AppHandle, state: &AppState, memory: &Memo
     let moved = KeeperProfile { role: target.clone(), ..keeper.clone() };
     let base = super::turn::base_context(state, &moved, &ctx.said);
     let ctx = Context { facts: ctx.facts.clone(), recent: ctx.recent.clone(), elsewhere: ctx.elsewhere.clone(), attached: ctx.attached.clone(), may_act: base.may_act && ctx.attached.is_none(), ..base };
-    let mut next = answer_in(app, state, memory, &moved, &ctx, chat, approved, at_the_mac, progress).await;
+    // A real switch: the new mode's early reply carries the announcement too, so it is the same
+    // words as the finished reply and is not spoken a second time.
+    let opened = |p: Progress| match p {
+        Progress::Reply(text) if !quiet => progress(Progress::Reply(handoff::announced(&role.title, &text))),
+        other => progress(other),
+    };
+    let mut next = answer_in(app, state, memory, &moved, &ctx, chat, approved, at_the_mac, &opened).await;
     next.thought.switch_mode = None;
     if quiet {
         if !handoff::is_real_work(&next.thought) {
             return next;
         }
         announce();
-    }
-    if !next.thought.reply.to_lowercase().contains("switching") {
-        next.thought.reply = format!("{}{}", handoff::announcement(&role.title), next.thought.reply);
+        next.thought.reply = handoff::moved_after(&role.title, &next.thought.reply);
+    } else {
+        next.thought.reply = handoff::announced(&role.title, &next.thought.reply);
     }
     next.switched = Some(target);
     next

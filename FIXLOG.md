@@ -492,3 +492,10 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Root cause:** only `read_events` (calendar pack) asked for a permission never asked; add-event and find-contact went straight to the helper, whose guard fails anything not yet allowed.
 - **Fix:** both ask first when macOS has never asked (`pim::request_access`), then let the helper's own check decide; a refusal still answers with where to allow it.
 - **Guard:** none in unit tests (it needs macOS's privacy database); proven in keeper-test after `tccutil reset` of Calendars and Contacts. Every new pim ability goes through `ask_if_never_asked` or `read_events`.
+
+### FIX-0065 — After "Switching to … mode", the keeper said its answer twice (2026-11-28)
+- **Area:** `src-tauri/src/assistant/source.rs` (`find`), `assistant/handoff.rs` (`announced`, `moved_after`), `src/dashboard/usePanelActions.ts` (early reply), `src/dashboard/unsaid.ts`
+- **Symptom (founder):** "it switches to the mode, but then it repeats everything it says all over again. and so it says something twice".
+- **Root cause:** the window speaks the early reply and then only what the final reply adds (`unsaid`, by prefix). Two mismatches broke the prefix: (1) on a switch, the new mode's early reply was its bare answer while the final reply was "Switching to … mode for this. " + that answer, so the whole answer was spoken again; (2) any long early reply was spoken whole, while the final one is shortened to two sentences + "The rest is on your screen", so the opening was spoken again (explanations are long, so switches to the Tutor hit both).
+- **Fix:** the switched mode's early reply carries the same announcement as the final one (`announced`); a quiet borrow that became real work tells the move after the answer ("This chat is now in … mode."), never in front of words already said; the early reply is shortened exactly like the final one (`spokenPart`); `unsaid` never repeats words already said that the final reply wraps.
+- **Guard:** Rust `a_switched_reply_opens_with_the_announcement_once`; window tests `a mode switch never says the answer again`, `a long reply said early is not said again at the end`.

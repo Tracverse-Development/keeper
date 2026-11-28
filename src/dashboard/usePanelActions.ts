@@ -48,8 +48,11 @@ export function usePanelActions(deps: Deps) {
       on<{ keeper: string; text: string }>(EVENTS.earlyReply, (e) => {
         if (e.keeper !== ref.current.keeper) return;
         const first = !early.current;
-        const rest = unsaid(e.text, early.current);
-        early.current = e.text;
+        // Shortened exactly as the final reply will be, so the two match and nothing is said
+        // twice (a long early reply was read out whole, then its opening again at the end).
+        const spoken = spokenPart(e.text);
+        const rest = unsaid(spoken, early.current);
+        early.current = spoken;
         if (rest) ref.current.speak(rest, !first);
       }),
     [],

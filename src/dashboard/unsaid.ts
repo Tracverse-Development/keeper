@@ -5,8 +5,14 @@
  */
 export function unsaid(reply: string, early: string): string {
   if (!early) return reply;
-  if (reply === early) return '';
-  return reply.startsWith(early) ? reply.slice(early.length).trim() : reply;
+  const said = early.trim();
+  if (reply.trim() === said) return '';
+  if (reply.startsWith(said)) return reply.slice(said.length).trim();
+  // Words already said inside new words (a mode switch's announcement put in front of them):
+  // only the new words are said, never the whole reply again (founder: "it says something twice").
+  const at = said.length > 0 ? reply.indexOf(said) : -1;
+  if (at >= 0) return `${reply.slice(0, at)} ${reply.slice(at + said.length)}`.replace(/\s+/g, ' ').trim();
+  return reply;
 }
 
 /** A submitted form as the person's next message ("My answers for "Plan your trip": …"). */

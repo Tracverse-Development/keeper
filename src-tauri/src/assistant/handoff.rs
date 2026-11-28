@@ -36,6 +36,24 @@ pub(super) fn announcement(title: &str) -> String {
     format!("{SWITCH_LINE}{title} mode for this. ")
 }
 
+/// The switched mode's reply as the person hears it: opened by the announcement (unless the mind
+/// already said it). The early reply and the finished one must be the SAME words, or the window
+/// cannot tell what it already said and speaks it all again (the founder: "it switches to the
+/// mode, but then it repeats everything it says").
+pub(super) fn announced(title: &str, reply: &str) -> String {
+    if reply.trim_start().starts_with(SWITCH_LINE) {
+        reply.to_string()
+    } else {
+        format!("{}{}", announcement(title), reply)
+    }
+}
+
+/// A quiet borrow that turned into real work: its words were already said, so the move is told
+/// after them, never put in front of them (which would make the window say them twice).
+pub(super) fn moved_after(title: &str, reply: &str) -> String {
+    format!("{} This chat is now in {title} mode.", reply.trim_end())
+}
+
 /// A Decorator over a turn's progress for the FIRST answer of a turn: everything passes through
 /// except the words of a reply that opens with "Switching to …". Those are held back, because
 /// whether the turn really switches (and so whether to say it) is decided after the answer;
@@ -105,6 +123,17 @@ impl Held {
 mod tests {
     use super::*;
     use crate::keepers::kit::roles;
+
+    // The founder: after "Switching to … mode", everything was said twice. The early reply and
+    // the finished reply now carry the same opening.
+    #[test]
+    fn a_switched_reply_opens_with_the_announcement_once() {
+        assert_eq!(announced("Tutor", "A rainbow is light bent by raindrops."), "Switching to Tutor mode for this. A rainbow is light bent by raindrops.");
+        assert_eq!(announced("Tutor", "Switching to Tutor mode for this. A rainbow…"), "Switching to Tutor mode for this. A rainbow…");
+        let early = announced("Tutor", "Light bends.");
+        assert!(announced("Tutor", &early).starts_with(&early), "the finished reply begins with what was already said");
+        assert_eq!(moved_after("Researcher", "Here are three sources. "), "Here are three sources. This chat is now in Researcher mode.");
+    }
 
     #[test]
     fn quick_questions_borrow_quietly_and_lessons_switch() {

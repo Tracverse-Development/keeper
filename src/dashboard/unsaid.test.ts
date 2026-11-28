@@ -10,6 +10,22 @@ test('the reply is never said twice', () => {
   assert.equal(unsaid('Something else entirely.', 'Here it is.'), 'Something else entirely.');
 });
 
+test('a mode switch never says the answer again (founder 2026-11-28)', () => {
+  const answer = 'A rainbow is sunlight bent by raindrops.';
+  // Said early: the announcement, then the answer; the finished reply wraps both.
+  assert.equal(unsaid(`Switching to Tutor mode for this. ${answer}`, 'Switching to Tutor mode for this.'), answer);
+  assert.equal(unsaid(`Switching to Tutor mode for this. ${answer}`, `Switching to Tutor mode for this. ${answer}`), '');
+  // An older core put the announcement in front of words already said: only it is new.
+  assert.equal(unsaid(`Switching to Tutor mode for this. ${answer}`, answer), 'Switching to Tutor mode for this.');
+});
+
+test('a long reply said early is not said again at the end', () => {
+  const long = `Light bends in raindrops. Each colour bends a little differently. ${'More detail follows here. '.repeat(15)}`;
+  const early = spokenPart(long);
+  assert.equal(unsaid(spokenPart(long), early), '', 'the finished reply is shortened the same way');
+  assert.equal(unsaid(early, 'Light bends in raindrops.'), `Each colour bends a little differently. ${REST_ON_SCREEN}`);
+});
+
 test('a submitted form becomes the next message', () => {
   assert.equal(formMessage('Plan your trip', { where_to: 'Edinburgh', people: '4', notes: ' ' }), 'My answers for "Plan your trip": where to: Edinburgh; people: 4.');
 });
