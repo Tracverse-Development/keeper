@@ -29,6 +29,7 @@ pub const ABILITIES: &[Ability] = &[
 /// The calendar validates the span (RFC 3339, end after start, at most a year).
 async fn add_event(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     let (start, end) = event_times(input, &Local)?;
+    ask_if_never_asked(cx, Book::Calendar).await;
     let event = crate::pim::create_event(cx.app, input::text(input, "title")?, &start, &end).await?;
     Ok(Done::said(added_words(&event.title, &event.calendar)))
 }
@@ -57,6 +58,27 @@ fn moment<Z: TimeZone>(said: &str, zone: &Z) -> Result<DateTime<FixedOffset>> {
         .ok_or_else(|| DeskError::Invalid("That time isn't a date I can read.".into()))
 }
 
+/// Which of the person's records an ability reaches.
+#[derive(Clone, Copy)]
+enum Book {
+    Calendar,
+    Contacts,
+}
+
+/// The person asked for this, so a permission macOS has never asked for is asked now (as reading
+/// the calendar does): without it, a fresh install answered "isn't allowed" with no question
+/// ever shown (the VM sweep, FIX-0064). Whatever they answer, the helper's own check decides.
+async fn ask_if_never_asked(cx: &Cx<'_>, book: Book) {
+    let (calendar, contacts) = crate::pim::access(cx.app).await;
+    let access = match book {
+        Book::Calendar => calendar,
+        Book::Contacts => contacts,
+    };
+    if access == crate::pim::Access::NotAsked {
+        crate::pim::request_access(cx.app).await;
+    }
+}
+
 /// "Added "Dentist" to your Work calendar."; a calendar called just "Calendar" (the default)
 /// is "your calendar", never "your Calendar calendar".
 fn added_words(title: &str, calendar: &str) -> String {
@@ -70,6 +92,7 @@ fn added_words(title: &str, calendar: &str) -> String {
 
 async fn find_contact(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     let name = input::optional(input, "name").unwrap_or_default();
+    ask_if_never_asked(cx, Book::Contacts).await;
     let found = crate::pim::find_contacts(cx.app, name, 3).await?;
     if found.is_empty() {
         return Ok(Done::answer(format!("I couldn't find {name} in your contacts.")));
