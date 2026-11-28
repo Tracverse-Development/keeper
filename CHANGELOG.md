@@ -8,6 +8,13 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.21.4] - 2026-11-28
+
+### Fixed
+- When your keeper moves to another mode for an answer ("Switching to Tutor mode for this"), it
+  says the answer once, not twice. A long answer said early is no longer repeated at the end
+  either (FIX-0065).
+
 ## [0.21.3] - 2026-11-28
 
 ### Fixed
