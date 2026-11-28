@@ -8,6 +8,12 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.21.3] - 2026-11-28
+
+### Fixed
+- Adding an event or looking someone up in your contacts now asks for permission the first time,
+  instead of saying Keeper isn't allowed (FIX-0064).
+
 ## [0.21.2] - 2026-11-28
 
 Every ability tried on a fresh Mac, and what fell short fixed.
