@@ -140,7 +140,7 @@ export const PANELS: { [K in PanelKind]: PanelKit<K> } = {
   },
   agenda: {
     label: 'Agenda',
-    help: 'Your day in order; point at an entry to ask about it.',
+    help: 'In time order; point at an entry to ask about it.',
     wide: false,
     draw: AgendaPanel,
   },

@@ -57,10 +57,22 @@ pub fn reminder_row(r: &Reminder, now: DateTime<Utc>) -> Option<(DateTime<Utc>, 
     Some((due, AgendaItem { time: Some(time_label(due, now)), title: r.text.clone(), detail, kind: Some(AgendaKind::Reminder), id: Some(r.id.clone()) }))
 }
 
+/// An all-day row's time column: "All day" today, else its day too ("Mon, all day"), so a week's
+/// list never leaves an all-day event without its day (the sweep's next-week agenda did).
+fn all_day_label(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let (at, today) = (at.with_timezone(&Local), now.with_timezone(&Local).date_naive());
+    match (at.date_naive() - today).num_days() {
+        0 => "All day".into(),
+        1 => "Tomorrow, all day".into(),
+        2..=6 => format!("{}, all day", at.format("%a")),
+        _ => format!("{}, all day", at.format("%-d %b")),
+    }
+}
+
 /// A calendar event as a row: "All day" or its start, its title, where (or which calendar).
 pub fn event_row(e: &Event, now: DateTime<Utc>) -> Option<(DateTime<Utc>, AgendaItem)> {
     let start = time::parse_iso(&e.start)?;
-    let time = if e.all_day { "All day".to_string() } else { time_label(start, now) };
+    let time = if e.all_day { all_day_label(start, now) } else { time_label(start, now) };
     let detail = [e.location.trim(), e.calendar.trim()].into_iter().find(|s| !s.is_empty()).map(str::to_string);
     Some((start, AgendaItem { time: Some(time), title: e.title.clone(), detail, kind: Some(AgendaKind::Event), id: None }))
 }
@@ -107,7 +119,12 @@ pub fn rows(events: &[Event], reminders: &[Reminder], now: DateTime<Utc>) -> Vec
 /// ("Holiday", "all day").
 pub fn first(events: &[Event], reminders: &[Reminder], now: DateTime<Utc>) -> Option<(String, String)> {
     let (at, all_day, row) = sorted(events, reminders, now).into_iter().next()?;
-    Some((row.title, if all_day { "all day".into() } else { when_words(at, now) }))
+    let when = match (all_day, (at.with_timezone(&Local).date_naive() - now.with_timezone(&Local).date_naive()).num_days()) {
+        (false, _) => when_words(at, now),
+        (true, 0) => "all day".into(),
+        (true, _) => format!("{}, all day", when_words(at, now).split(" at ").next().unwrap_or_default()),
+    };
+    Some((row.title, when))
 }
 
 /// The rows as a Stage panel.
@@ -246,6 +263,15 @@ mod tests {
         let monday = local(2026, 11, 30, 9, 0);
         assert_eq!(Day::ThisWeek.span(monday).1, local(2026, 12, 7, 0, 0), "on a Monday, this week is the whole week");
         assert_eq!(Day::from_words("Next  Week"), Some(Day::NextWeek));
+    }
+
+    #[test]
+    fn an_all_day_event_on_another_day_names_its_day() {
+        let friday = local(2026, 11, 27, 15, 0);
+        let monday = event("Hanukkah", local(2026, 11, 30, 0, 0), true);
+        assert_eq!(rows(&[monday.clone()], &[], friday)[0].time.as_deref(), Some("Mon, all day"));
+        assert_eq!(first(&[monday], &[], friday), Some(("Hanukkah".into(), "on Monday, all day".into())));
+        assert_eq!(rows(&[event("Holiday", local(2026, 11, 27, 0, 0), true)], &[], friday)[0].time.as_deref(), Some("All day"));
     }
 
     #[test]
