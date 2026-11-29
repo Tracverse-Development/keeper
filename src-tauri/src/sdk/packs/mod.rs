@@ -5,7 +5,7 @@
 //!   reminders  remind, list-reminders, snooze (and the clock behind it: scheduling, repeats, what came due while closed)
 //!   calendar   upcoming (events and reminders for a day), and the heads-up watch before each event
 //!   day        the morning brief, recent work, the week in review, focus sessions (instant-only)
-//!   personal   the person's calendar and contacts
+//!   personal   the person's calendar and contacts (`event_words`: "add X to my calendar tomorrow at 10am")
 //!   desktop    open an app or a website ("open Notes", "go to bbc.co.uk": `words`)
 //!   files      draft a change to a text file (the person saves it), show a text file; `find`:
 //!              find my files, show or open a known folder (instant-only)
@@ -30,6 +30,7 @@ pub mod computer;
 pub mod core;
 pub mod day;
 pub mod desktop;
+pub mod event_words;
 pub mod everyday;
 pub mod files;
 pub mod mail;

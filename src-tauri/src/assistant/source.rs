@@ -162,19 +162,28 @@ async fn answer_in(app: &tauri::AppHandle, state: &AppState, memory: &Memory, ke
     Answer { thought, mind, cached: false, switched: None }
 }
 
-/// Step 1: the ability the person's words ask for, with no mind (`sdk::instant`), or None.
-/// An `Instant::Also` ability is handed to the turn like a request from the mind (the mode's
-/// rules apply and it is recorded as a `desk:Action`); an `Instant::Only` one is run here, and
-/// its sentence and panels are the answer.
+/// Step 1: the abilities the person's words ask for, with no mind (`understand`: the words as
+/// said, a follow-up, a near miss, or a chain), or None. An `Instant::Also` ability is handed to
+/// the turn like a request from the mind (the mode's rules apply and it is recorded as a
+/// `desk:Action`); an `Instant::Only` one is run here, and its sentences and panels are the answer.
 async fn instant(app: &tauri::AppHandle, state: &AppState, memory: &Memory, keeper: &KeeperProfile, said: &str, at_the_mac: bool) -> Option<Thought> {
-    let (ability, input) = crate::sdk::instant::asked(said, &crate::keepers::kit::roles::get(&keeper.role))?;
-    let request = ActionRequest { skill: ability.id.into(), input };
-    if !ability.instant.only() {
-        return Some(Thought { actions: vec![request], ..Thought::default() });
-    }
+    let asks = super::understand::asked(said, &crate::keepers::kit::roles::get(&keeper.role), &keeper.id)?;
     let cx = Cx { app, memory, reminders: &state.reminders, keeper: &keeper.id, at_the_mac };
-    let outcome = crate::sdk::run(&request, &cx).await;
-    Some(Thought { reply: outcome.summary, core_panels: outcome.panels, ..Thought::default() })
+    let mut thought = Thought::default();
+    let mut replies = Vec::new();
+    for (ability, input) in asks {
+        let request = ActionRequest { skill: ability.id.into(), input };
+        if !ability.instant.only() {
+            thought.actions.push(request);
+            continue;
+        }
+        let outcome = crate::sdk::run(&request, &cx).await;
+        super::understand::note(&keeper.id, said, &request.skill, &request.input);
+        replies.push(outcome.summary);
+        thought.core_panels.extend(outcome.panels);
+    }
+    thought.reply = replies.join(" ");
+    Some(thought)
 }
 
 /// Why a turn stayed on this computer (shown under the answer).

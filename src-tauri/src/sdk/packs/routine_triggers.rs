@@ -90,25 +90,6 @@ impl Trigger {
     }
 }
 
-/// "7", "7am", "7:30", "7:30 pm", "19:00", "noon" → the time.
-pub fn clock(text: &str) -> Option<NaiveTime> {
-    static R: OnceLock<Regex> = OnceLock::new();
-    let t = text.trim().to_lowercase().replace('.', "");
-    if t == "noon" || t == "midday" {
-        return NaiveTime::from_hms_opt(12, 0, 0);
-    }
-    let c = instant::pattern(&R, r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$").captures(&t)?;
-    let mut hour: u32 = c[1].parse().ok()?;
-    let minute: u32 = c.get(2).map_or(Some(0), |m| m.as_str().parse().ok())?;
-    match c.get(3).map(|m| m.as_str()) {
-        Some(_) if hour == 0 || hour > 12 => return None,
-        Some("pm") if hour < 12 => hour += 12,
-        Some("am") if hour == 12 => hour = 0,
-        _ => {}
-    }
-    NaiveTime::from_hms_opt(hour, minute, 0)
-}
-
 const TIME: &str = r"(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?|noon|midday)";
 const NAME: &str = r"(?:my\s+|the\s+)?(.{2,60}?)(?:\s+routine)?";
 
@@ -123,7 +104,7 @@ fn trigger_words(said: &str) -> Option<serde_json::Value> {
     if let Some(c) = instant::pattern(&TIMED, &timed).captures(said) {
         let every = c.get(2).or(c.get(5)).or(c.get(6)).map(|m| m.as_str().to_lowercase()).unwrap_or_default();
         let time = c.get(3).or(c.get(4))?;
-        let mut at = clock(time.as_str())?;
+        let mut at = instant::clock(time.as_str())?;
         // "every evening at 7" means 7 in the evening.
         if ["evening", "night"].contains(&every.as_str()) && at.format("%H").to_string().parse::<u32>().ok()? < 12 && !time.as_str().to_lowercase().contains('m') {
             at += Duration::hours(12);
@@ -149,7 +130,7 @@ fn trigger_words(said: &str) -> Option<serde_json::Value> {
 async fn trigger_for(input: &serde_json::Value) -> std::result::Result<Option<Trigger>, &'static str> {
     Ok(Some(match input::text(input, "when").unwrap_or_default() {
         "off" => return Ok(None),
-        "daily" | "weekdays" => Trigger::Daily { at: input::optional(input, "at").and_then(clock).ok_or("I didn't catch the time.")?, weekdays: input["when"] == "weekdays" },
+        "daily" | "weekdays" => Trigger::Daily { at: input::optional(input, "at").and_then(instant::clock).ok_or("I didn't catch the time.")?, weekdays: input["when"] == "weekdays" },
         "app" => Trigger::App(input::optional(input, "app").ok_or("Which app?")?.to_string()),
         place => {
             let id = crate::platform::network_fingerprint().await.ok_or("I can't tell which network this Mac is on, so I couldn't recognise it later. If you're connected, macOS may be keeping the Wi-Fi name private: allow Keeper in System Settings, Privacy & Security, Location Services, then ask again.")?;
@@ -302,17 +283,6 @@ mod tests {
         assert_eq!(trigger_words("stop running my garden check by itself"), Some(json!({ "name": "garden check", "when": "off" })));
         assert_eq!(trigger_words("run my Friday tidy"), None, "running now is the routine's expansion, not a trigger");
         assert_eq!(trigger_words("run the tests when I open a pull request"), Some(json!({ "name": "tests", "when": "app", "app": "a pull request" })), "set only if a routine of that name exists (said otherwise)");
-    }
-
-    #[test]
-    fn a_time_said_as_people_say_it() {
-        assert_eq!(clock("7am"), NaiveTime::from_hms_opt(7, 0, 0));
-        assert_eq!(clock("7:30 p.m."), NaiveTime::from_hms_opt(19, 30, 0));
-        assert_eq!(clock("12 am"), NaiveTime::from_hms_opt(0, 0, 0));
-        assert_eq!(clock("19:00"), NaiveTime::from_hms_opt(19, 0, 0));
-        assert_eq!(clock("noon"), NaiveTime::from_hms_opt(12, 0, 0));
-        assert_eq!(clock("13pm"), None);
-        assert_eq!(clock("25:00"), None);
     }
 
     #[test]

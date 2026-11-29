@@ -2,7 +2,8 @@
 //! thinks with ("switch your brain to Claude" also runs `switch-engine` with no mind), whether
 //! everything it needs is working (`health`: the same checks as Settings, as a table); and, only
 //! by their words, what it knows about the person (`what-you-know`) and what in its memory is
-//! out of date (`tidy-memory`), each as facts to forget or pin.
+//! out of date (`tidy-memory`), each as facts to forget or pin; and the asks it had to think
+//! about (`asks-for-the-mind`: kept on this Mac to learn from, `assistant::understand::misses`).
 
 use std::sync::OnceLock;
 
@@ -58,7 +59,38 @@ pub const ABILITIES: &[Ability] = &[
         platforms: ALL, modes: &[], instant: Instant::Only(know_words),
         run: |_, cx| Box::pin(what_you_know(cx)),
     },
+    Ability {
+        id: "asks-for-the-mind",
+        how: "\"what did you have to think about\": the asks the mind answered that had no instant words yet (kept on this Mac); \"forget them\" clears the list",
+        access: Access::Memory,
+        platforms: ALL, modes: &[], instant: Instant::Only(misses_words),
+        run: |input, _| Box::pin(async move { Ok(misses(input)) }),
+    },
 ];
+
+/// "What did you have to think about?", "which asks were slow"; "forget the asks you had to think about".
+const MISSES_ASKS: &str = r"(?i)^(?:please\s+)?(?:(what|which) (?:asks |requests |things )?did you (?:have to|need to) think about|show (?:me )?(?:the )?asks you (?:had|needed) to think about|(forget|clear) (?:the )?asks you (?:had|needed) to think about)\s*[?.!]?$";
+
+fn misses_words(said: &str) -> Option<serde_json::Value> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let c = instant::pattern(&R, MISSES_ASKS).captures(said.trim())?;
+    Some(serde_json::json!({ "clear": c.get(2).is_some() }))
+}
+
+fn misses(input: &serde_json::Value) -> Done {
+    use crate::assistant::understand::misses;
+    if input["clear"] == true {
+        misses::clear();
+        return Done::said("Done. I've forgotten the asks I had to think about.");
+    }
+    let kept = misses::recent();
+    if kept.is_empty() {
+        return Done::said("Nothing yet. When I have to think about something an instant answer could have done, I keep it here, on this Mac, to learn from.");
+    }
+    let rows: Vec<_> = kept.iter().take(MOST_FACTS).map(|m| serde_json::json!([m.said, m.skill])).collect();
+    Done::said(format!("These {} asks needed my mind, then one skill. Ask the same way twice and a look becomes instant. They stay on this Mac.", rows.len()))
+        .showing_raw(serde_json::json!([{ "kind": "table", "title": "Asks I had to think about", "columns": ["What you said", "What I used"], "rows": rows }]))
+}
 
 /// "Tidy my memory", "clean up your memory", "what's out of date in my memory?".
 const TIDY_ASKS: &str = r"(?i)^(?:please\s+)?(?:(?:tidy|clean)(?:\s+up)?\s+(?:my|your)\s+memory|what(?:'s| is)\s+out of date in\s+(?:my|your)\s+memory)\s*[?.!]?$";

@@ -184,6 +184,20 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
         }
     }
 
+    // The last ask answered with one ability is what "and tomorrow?" is about; when it was the
+    // mind that chose that ability, the words are kept as a miss to learn from (`understand`).
+    if let [only] = outcomes.as_slice() {
+        if only.succeeded {
+            if let Some(request) = thought.actions.first() {
+                super::understand::note(&keeper.id, said, &request.skill, &request.input);
+                let by_mind = !matches!(mind.id.as_str(), "instant" | "cache" | "test" | "reflex");
+                if by_mind && approved.is_none() && attached.is_none() {
+                    super::understand::misses::note(said, &request.skill, &request.input);
+                }
+            }
+        }
+    }
+
     // What an agent engine did on the computer: one desk:Action per tool call.
     for step in thought.steps.iter().take(MAX_STEPS) {
         let record = ActionRecord::new(&format!("agent:{}", step.tool), &step.detail, &format!("{} ran {}: {}", mind.label, step.tool, step.detail), true, &time::now_iso(), &turn_id);

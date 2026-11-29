@@ -46,6 +46,16 @@ pub const ABILITIES: &[Ability] = &[
             Ok(Done::said(actions::snooze(&state, input["minutes"].as_i64()).await?))
         }),
     },
+    Ability {
+        id: "move-reminder",
+        how: "\"move it to 3\", \"make it 4:30 pm\": the reminder just set or just gone off, at another time",
+        access: Access::Memory,
+        platforms: ALL, modes: &[], instant: Instant::Only(actions::move_words),
+        run: |input, cx| Box::pin(async move {
+            let state = cx.app.state::<crate::state::AppState>();
+            Ok(Done::said(actions::move_to(&state, input).await?))
+        }),
+    },
 ];
 
 /// "What reminders do I have?", "list my reminders", "my upcoming reminders" (whole phrasings:
@@ -83,6 +93,7 @@ async fn remind(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     let reminder = Reminder::new(text, &time::iso(due), &time::now_iso()).repeating(&repeat, cx.keeper);
     let receipt = cx.memory.write(&reminder).await;
     cx.reminders.schedule(reminder.clone());
+    actions::note_set(&reminder);
     let when = match clock::repeat_words(&repeat) {
         "" => agenda::when_words(due, now),
         again => format!("{}, and{again} after that", agenda::when_words(due, now)),

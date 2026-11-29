@@ -68,6 +68,25 @@ pub fn seconds_in(amount: &str, unit: &str) -> Option<i64> {
     Some(n * per)
 }
 
+/// "7", "7am", "7:30", "7:30 pm", "19:00", "noon" → the time (a bare hour is that hour, 0-23).
+pub fn clock(text: &str) -> Option<chrono::NaiveTime> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let t = text.trim().to_lowercase().replace('.', "");
+    if t == "noon" || t == "midday" {
+        return chrono::NaiveTime::from_hms_opt(12, 0, 0);
+    }
+    let c = pattern(&R, r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$").captures(&t)?;
+    let mut hour: u32 = c[1].parse().ok()?;
+    let minute: u32 = c.get(2).map_or(Some(0), |m| m.as_str().parse().ok())?;
+    match c.get(3).map(|m| m.as_str()) {
+        Some(_) if hour == 0 || hour > 12 => return None,
+        Some("pm") if hour < 12 => hour += 12,
+        Some("am") if hour == 12 => hour = 0,
+        _ => {}
+    }
+    chrono::NaiveTime::from_hms_opt(hour, minute, 0)
+}
+
 /// The words with trailing punctuation and spaces taken off ("stretch." → "stretch").
 pub fn clean(words: &str) -> String {
     words.trim().trim_end_matches(['.', '!', '?', ',']).trim().to_string()

@@ -68,6 +68,12 @@ const TABLE: &[(&str, &str, Option<&str>)] = &[
     ("move it to tomorrow", "assistant", Some("snooze")),
     ("evening brief", "assistant", Some("evening-brief")),
     ("wrap up my day", "companion", Some("evening-brief")),
+    ("what did you have to think about", "assistant", Some("asks-for-the-mind")),
+    ("forget the asks you had to think about", "tutor", Some("asks-for-the-mind")),
+    ("move it to 3", "assistant", Some("move-reminder")),
+    ("open the second one", "assistant", Some("pick-found")),
+    ("add the seed swap to my calendar tomorrow at 10am", "assistant", Some("add-event")),
+    ("add the seed swap to my calendar tomorrow at 10am", "tutor", None),
     ("shorten what I copied", "assistant", Some("work-on-copied")),
     ("translate what I copied", "tutor", Some("work-on-copied")),
     ("how was my week?", "assistant", Some("week-review")),
@@ -225,4 +231,17 @@ fn a_mode_without_the_ability_leaves_its_words_to_the_mind() {
     assert_eq!(id("what's my battery?", "assistant"), Some("battery"));
     assert_eq!(id("what's my battery?", "tutor"), None);
     assert_eq!(asked("What's on tomorrow?", &roles::get("assistant")).unwrap().1["day"], "tomorrow");
+}
+
+#[test]
+fn a_time_said_as_people_say_it() {
+    use chrono::NaiveTime;
+    use super::clock;
+    assert_eq!(clock("7am"), NaiveTime::from_hms_opt(7, 0, 0));
+    assert_eq!(clock("7:30 p.m."), NaiveTime::from_hms_opt(19, 30, 0));
+    assert_eq!(clock("12 am"), NaiveTime::from_hms_opt(0, 0, 0));
+    assert_eq!(clock("19:00"), NaiveTime::from_hms_opt(19, 0, 0));
+    assert_eq!(clock("noon"), NaiveTime::from_hms_opt(12, 0, 0));
+    assert_eq!(clock("13pm"), None);
+    assert_eq!(clock("25:00"), None);
 }

@@ -14,7 +14,7 @@ pub const ABILITIES: &[Ability] = &[
         id: "add-event",
         how: "{\"title\": \"Dentist\", \"start\": \"2026-12-01T15:00:00-05:00\", \"end\": \"2026-12-01T16:00:00-05:00\"} puts an event on the person's calendar (RFC 3339 times with offset; a start without an offset is the Mac's local time; \"minutes\" in place of \"end\", else an hour)",
         access: Access::Personal,
-        platforms: ALL, modes: &["assistant", "companion"], instant: Instant::No,
+        platforms: ALL, modes: &["assistant", "companion"], instant: Instant::Also(super::event_words::event_words),
         run: |input, cx| Box::pin(add_event(input, cx)),
     },
     Ability {

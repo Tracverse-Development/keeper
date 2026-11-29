@@ -1,7 +1,8 @@
 //! What happens to a reminder after it is set: it comes round again when it repeats, it can be
 //! snoozed once it has fired ("snooze", "snooze for 15 minutes"), and it can be deleted from the
 //! list (erased from the keeper's graph, and it will not fire). A reminder snoozed a second time
-//! offers to move it to tomorrow ("move it to tomorrow": 9 in the morning).
+//! offers to move it to tomorrow ("move it to tomorrow": 9 in the morning). "Move it to 3", "make
+//! it 4:30 pm" moves the reminder just set or just gone off (within `RECENT`) to that time.
 
 use std::sync::OnceLock;
 
@@ -133,6 +134,73 @@ pub async fn settle_missed(state: &AppState, keeper_id: &str, closed_at: Option<
     said
 }
 
+/// How long "it" stays the reminder just set or just gone off.
+const RECENT: Duration = Duration::minutes(15);
+
+/// The reminder set last (`remind`), and when; "it" in "move it to 3".
+static LAST_SET: std::sync::LazyLock<std::sync::Mutex<Option<(Reminder, chrono::DateTime<chrono::Utc>)>>> = std::sync::LazyLock::new(Default::default);
+
+/// `remind` set this one: it is "it" for a while.
+pub fn note_set(reminder: &Reminder) {
+    if let Ok(mut last) = LAST_SET.lock() {
+        *last = Some((reminder.clone(), time::now()));
+    }
+}
+
+/// "move it to 3", "make it 4:30 pm", "change that to 17:00", "actually, 6pm": the hour and minute,
+/// and whether am/pm was said (`{"hour", "minute", "half"?}`).
+pub const MOVE: &str = r"(?i)^(?:actually,?\s+)?(?:please\s+)?(?:(?:move|change|push|make|set)\s+(?:it|that|this)(?:\s+(?:to|for))?\s+|(?:actually,?\s+)(?:at\s+)?)(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m\.?)?(?:\s+instead)?\s*[.!]?$";
+
+pub fn move_words(said: &str) -> Option<serde_json::Value> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let c = RE.get_or_init(|| Regex::new(MOVE).expect("pattern")).captures(said.trim())?;
+    let hour: u32 = c[1].parse().ok()?;
+    let minute: u32 = c.get(2).map_or(Some(0), |m| m.as_str().parse().ok())?;
+    (hour <= 23 && minute <= 59).then(|| serde_json::json!({ "hour": hour, "minute": minute, "half": c.get(3).map(|h| h.as_str().to_lowercase()) }))
+}
+
+/// The next moment at `hour:minute` after `now` (local): with am/pm as said; without, a bare hour
+/// up to 12 is whichever of the morning or afternoon comes first ("move it to 3" at 1 pm is 3 pm).
+pub fn next_at(hour: u32, minute: u32, half: Option<&str>, now: chrono::DateTime<chrono::Local>) -> Option<chrono::DateTime<chrono::Local>> {
+    let hours: Vec<u32> = match half {
+        Some(h) if (1..=12).contains(&hour) => vec![hour % 12 + if h == "p" { 12 } else { 0 }],
+        Some(_) => return None,
+        None if (1..=12).contains(&hour) => vec![hour % 12, hour % 12 + 12],
+        None => vec![hour],
+    };
+    let today = now.date_naive();
+    let mut times: Vec<_> = [today, today.succ_opt()?].iter().flat_map(|d| hours.iter().filter_map(move |h| d.and_hms_opt(*h, minute, 0))).filter_map(|t| t.and_local_timezone(chrono::Local).earliest()).filter(|t| *t > now).collect();
+    times.sort();
+    times.first().copied()
+}
+
+/// "Move it to 3": the reminder set or gone off in the last `RECENT` (the newer of the two) is
+/// taken off the clock and out of memory, and set again at the new time.
+pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<String> {
+    let now = time::now();
+    let set = LAST_SET.lock().ok().and_then(|l| l.clone()).filter(|(_, at)| now - *at < RECENT);
+    let fired = state.reminders.last_fired().filter(|r| time::parse_iso(&r.due_at).is_some_and(|d| now - d < RECENT));
+    let it = match (set, fired) {
+        (Some((s, _)), Some(f)) => if time::parse_iso(&f.due_at) > time::parse_iso(&s.at) { (f, false) } else { (s, true) },
+        (Some((s, _)), None) => (s, true),
+        (None, Some(f)) => (f, false),
+        (None, None) => return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into()),
+    };
+    let (reminder, still_set) = it;
+    let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
+    let minute = input["minute"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
+    let Some(at) = next_at(hour, minute, input["half"].as_str(), now.with_timezone(&chrono::Local)) else { return Ok("That isn't a time I can set.".into()) };
+    if still_set {
+        // The old time must not fire: off the clock first, then out of memory.
+        state.reminders.cancel(&reminder.id);
+        if let Ok(memory) = state.memory_for(&state.keeper_or_active(&reminder.keeper)?) {
+            let _ = memory.client().discard(memory.place(), &reminder.asset_name()).await;
+        }
+    }
+    again_at(state, &reminder, at.with_timezone(&chrono::Utc)).await?;
+    Ok(format!("Moved. I'll remind you to {} {}.", reminder.text.trim_end_matches('.'), crate::sdk::agenda::when_words(at.with_timezone(&chrono::Utc), now)))
+}
+
 /// "move it to tomorrow", "push that to tomorrow morning": the reminder that went off, at 9 tomorrow.
 pub const TOMORROW: &str = r"(?i)^(?:please\s+)?(?:move|push|put|snooze|save)\s+(?:it|that|this)(?:\s+off)?\s+(?:to|until|till|for)\s+tomorrow(?:\s+morning)?\s*[.!]?$|^(?:please\s+)?remind me (?:again\s+)?tomorrow(?:\s+morning)?\s*[.!]?$";
 
@@ -218,6 +286,24 @@ mod tests {
         assert!(!was_missed(now - Duration::hours(4), closed, now), "it fired while Keeper was still open");
         assert!(!was_missed(now + Duration::minutes(5), closed, now), "still ahead");
         assert!(!was_missed(now - Duration::hours(30), now - Duration::hours(40), now), "older than a day is noise");
+    }
+
+    #[test]
+    fn move_it_to_a_time_picks_the_next_one() {
+        use chrono::TimeZone;
+        assert_eq!(move_words("move it to 3"), Some(serde_json::json!({ "hour": 3, "minute": 0, "half": null })));
+        assert_eq!(move_words("Make it 4:30 pm."), Some(serde_json::json!({ "hour": 4, "minute": 30, "half": "p" })));
+        assert_eq!(move_words("actually, 6pm"), Some(serde_json::json!({ "hour": 6, "minute": 0, "half": "p" })));
+        assert_eq!(move_words("change that to 17:00 instead"), Some(serde_json::json!({ "hour": 17, "minute": 0, "half": null })));
+        assert_eq!(move_words("move it to the Documents folder"), None);
+        assert_eq!(move_words("make it 3 pages long"), None);
+        let one_pm = chrono::Local.with_ymd_and_hms(2026, 11, 28, 13, 0, 0).unwrap();
+        let hour = |h, half| next_at(h, 0, half, one_pm).map(|t| t.format("%d %H:%M").to_string());
+        assert_eq!(hour(3, None).as_deref(), Some("28 15:00"), "3 at 1 pm is this afternoon");
+        assert_eq!(hour(11, None).as_deref(), Some("28 23:00"));
+        assert_eq!(hour(9, Some("a")).as_deref(), Some("29 09:00"), "9 am has passed: tomorrow");
+        assert_eq!(hour(17, None).as_deref(), Some("28 17:00"));
+        assert_eq!(hour(13, Some("p")), None);
     }
 
     #[test]
