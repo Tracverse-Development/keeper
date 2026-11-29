@@ -6,7 +6,7 @@ Bench keeper on the `umoja-desk-bench` graph, never the person's keepers).
 
     python3 scripts/bench/bench.py <keeper-home> [rounds]
 """
-import json, statistics, sys, time, urllib.request
+import json, statistics, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 TURNS = [
@@ -34,7 +34,8 @@ TURNS = [
 
 def link(home):
     url = (Path(home) / "test-link.txt").read_text().strip()
-    base, token = url.split("/#t=")
+    base, fragment = url.split("/#", 1)
+    token = urllib.parse.parse_qs(fragment)["t"][0]
     return base, token
 
 def turn(base, token, text, chat, path="/api/turn", body=None):

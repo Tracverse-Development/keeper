@@ -65,12 +65,23 @@
 <main id="feed"></main>
 <form id="form"><input id="text" placeholder="Talk to your assistant…" autocomplete="off" enterkeyhint="send"><button id="send">Send</button></form>
 <script>
-  // The token arrives in the URL fragment (#t=…): browsers never send a fragment in a request.
-  const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
+/*SEAL*/
+</script>
+<script>
+  // The key arrives in the URL fragment (#k=…): browsers never send a fragment in a request.
+  // Every request and reply is sealed with it (Seal, the Mac's phone/seal.rs twin).
+  const key = (() => { try { return Seal.unb64(new URLSearchParams(location.hash.slice(1)).get('k') || ''); } catch { return new Uint8Array(); } })();
   const feed = document.getElementById('feed'), form = document.getElementById('form'), text = document.getElementById('text');
   const send = document.getElementById('send'), orb = document.getElementById('orb');
-  const api = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
-    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; });
+  async function api(path, body) {
+    if (key.length !== 32) throw new Error('This link has expired. Scan the code on your Mac again.');
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Seal.request(key, path, body || {})) });
+    const wire = await r.json().catch(() => ({}));
+    const j = Seal.reply(key, path, wire);
+    if (!j) throw new Error(wire.error || 'Something went wrong.');
+    if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+    return j;
+  }
   // Text only (textContent): nothing the assistant says is ever parsed as HTML.
   function bubble(cls, words, note) {
     const el = document.createElement('div'); el.className = 'b ' + cls; el.textContent = words;

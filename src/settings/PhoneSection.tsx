@@ -26,7 +26,7 @@ export function PhoneSection({ name }: { name: string }) {
         <input type="checkbox" checked={Boolean(status?.on)} onChange={(e) => toggle(e.target.checked)} />
         <span>
           <strong>Talk to {name} from your phone</strong>
-          <span className="muted small">Your phone must be on the same Wi-Fi. The link works only while this is on, and a new code is made each time.</span>
+          <span className="muted small">Your phone must be on the same Wi-Fi. Everything between your phone and this Mac is encrypted with a key only the code holds. The link works only while this is on, and a new code is made each time.</span>
         </span>
       </label>
       {status?.on && (

@@ -47,3 +47,8 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 - **Severity:** Medium (erasure incomplete: a forgotten fact's words stayed in a memory-lookup record) / Low (test data into the real kit graph, empty when checked).
 - **Status:** Fixed (FIX-0021, FIX-0022). Memory lookups store only their heading; test copies get their own home graph. The conversation's own turns still hold what was said until the chat is deleted (by design: deleting a chat erases its turns).
 
+### 2026-11-28 — The phone link's token and conversation crossed the Wi-Fi in the clear
+- **Where:** `src-tauri/src/phone/` (server, page), DESK-PHONE-TLS-001
+- **Severity:** Medium (anyone on the same Wi-Fi could read the token from a request header and then talk to the keeper, and read every message)
+- **Status:** Mitigated 2026-11-28. Requests and replies are sealed with ChaCha20-Poly1305 under a fresh 256-bit key carried only in the QR code's URL fragment (never sent); each is bound to its route, refused unless it opens, accepted once (nonces kept 25 minutes) and only within 10 minutes of the Mac's clock. The Bearer token is no longer sent, except by a developer's test copy (KEEPER_TEST_LINK). The phone's seal is checked against RFC 8439 and against the running app (`scripts/bench/sealed.mjs`, release smoke). Open: the page is still served over HTTP (an active attacker on the Wi-Fi could alter it), and the phone's own microphone needs https.
+

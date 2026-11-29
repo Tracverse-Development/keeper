@@ -11,7 +11,7 @@ should show (any of `want`, none of `never`); then a judge model rates the turn 
 The judge is Claude Code on the quick model (`claude -p --model haiku`); its notes say what to fix.
 Results also go to misc/bench-home/scenarios-<time>.json for comparing rounds.
 """
-import json, os, subprocess, sys, time, urllib.request
+import json, os, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 HOME = Path(os.environ.get('KEEPER_HOME', 'misc/bench-home'))
@@ -91,7 +91,9 @@ Answer only JSON: {{"score": n, "fix": "..."}}"""
 
 def link():
     url = (HOME / 'test-link.txt').read_text().strip()
-    return url.split('/#t=')
+    # A test copy's link: http://…/#k=<seal key>&t=<test token> (the bench sends plain JSON with the token).
+    base, fragment = url.split('/#', 1)
+    return base, urllib.parse.parse_qs(fragment)['t'][0]
 
 
 def turn(base, tok, text, chat, mode):

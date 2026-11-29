@@ -10,7 +10,7 @@ unit tests and the node-only proof cannot.
 
 Exit 1 on the first reply that is not what the feature should say.
 """
-import json, re, sys, time, urllib.request
+import json, re, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 HOME = Path(sys.argv[1])
@@ -115,6 +115,12 @@ def speech(base, token, with_mind):
     return failed, len(steps)
 
 
+def link_parts(url):
+    """(address, token) of a test copy's link "http://…/#k=…&t=…" (the token is test-only)."""
+    base, fragment = url.split('/#', 1)
+    return base, urllib.parse.parse_qs(fragment)['t'][0]
+
+
 def turn(base, token, text, chat):
     body = json.dumps({'text': text, 'chat': chat, 'mode': 'assistant'}).encode()
     req = urllib.request.Request(f'{base}/api/turn', data=body, headers={'content-type': 'application/json', 'authorization': f'Bearer {token}'})
@@ -122,8 +128,13 @@ def turn(base, token, text, chat):
 
 
 def main():
-    base, token = (HOME / 'test-link.txt').read_text().strip().split('/#t=')
+    link = (HOME / 'test-link.txt').read_text().strip()
+    base, token = link_parts(link)
     chat, failed = '', 0
+    # The phone link sealed end to end, with the page's own seal (scripts/bench/sealed.mjs).
+    sealed = subprocess.run(['node', str(Path(__file__).with_name('sealed.mjs')), link], capture_output=True, text=True, timeout=120)
+    print(sealed.stdout.rstrip() or sealed.stderr.rstrip())
+    failed += 1 if sealed.returncode else 0
     steps = [(s, w, (), p) for s, w, p in STEPS] if sys.argv[2:3] != ['model'] else MODEL_STEPS
     for said, want, never, proves in steps:
         started = time.time()

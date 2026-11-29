@@ -1,9 +1,11 @@
 //! The phone link: talk to the assistant from a phone on the same Wi-Fi. Off until the person
 //! turns it on; turning it on starts a small HTTP server on this Mac's LAN address and shows a
-//! QR code holding the address and a fresh random token (in the URL fragment, so it is never
-//! sent in a request line). Every API call must carry that token; turning the link off or on
-//! again invalidates it. Turns from the phone run the same pipeline and memory as the window.
+//! QR code holding the address and a fresh random key (in the URL fragment, so it is never sent
+//! in a request). Every API request and reply is sealed with that key (`seal`), so nothing
+//! readable crosses the Wi-Fi; turning the link off or on again makes a new key. Turns from the
+//! phone run the same pipeline and memory as the window.
 
+mod seal;
 mod server;
 
 use std::net::{IpAddr, UdpSocket};
@@ -68,9 +70,11 @@ impl PhoneLink {
         let server = Arc::new(tiny_http::Server::http((ip, 0)).map_err(|e| DeskError::Io(format!("The phone link could not start: {e}")))?);
         let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(0);
         let token = fresh_token()?;
-        let url = format!("http://{ip}:{port}/#t={token}");
+        let (key, key_words) = seal::fresh_key()?;
+        // A test copy's link also carries the token its bench scripts send in the clear.
+        let url = if crate::assistant::test_drive::enabled() { format!("http://{ip}:{port}/#k={key_words}&t={token}") } else { format!("http://{ip}:{port}/#k={key_words}") };
         let status = PhoneStatus { on: true, qr: qr_data_uri(&url)?, url };
-        server::spawn(server.clone(), token, app.clone());
+        server::spawn(server.clone(), token, key, app.clone());
         if let Ok(mut r) = self.running.lock() {
             *r = Some(Running { server, status: status.clone() });
         }
@@ -115,6 +119,6 @@ mod tests {
 
     #[test]
     fn the_qr_is_an_svg() {
-        assert!(super::qr_data_uri("http://192.168.1.2:5000/#t=abc").unwrap().starts_with("data:image/svg+xml;base64,"));
+        assert!(super::qr_data_uri("http://192.168.1.2:5000/#k=abc").unwrap().starts_with("data:image/svg+xml;base64,"));
     }
 }

@@ -507,3 +507,10 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Fix:** the near-miss step writes an operation said in words between two numbers as its symbol ("17 times 23" → "17 * 23") and the whole phrasing is asked again; the calculator says "17 times 23 is 391."; smoke.sh builds the page and embeds it (`tauri/custom-protocol`, its own target folder).
 - **Guard:** `near_miss` test `a_sum_said_in_words_is_written_as_one`, `understand` test row "What's 17 times 23?" → calculate, `everyday` tests on the spoken sum; the release smoke's speech step ("391" heard once).
 
+### FIX-0067 — The phone link sent its token and every message as plain text on the Wi-Fi (2026-11-28)
+- **Area:** `src-tauri/src/phone/seal.rs` (new), `phone/seal.js` (new), `phone/server.rs`, `phone/mod.rs`, `phone/page.html`, `scripts/bench/*.py`
+- **Symptom:** DESK-PHONE-TLS-001: the Bearer token in each request header and the whole conversation could be read by anyone on the same network.
+- **Root cause:** the link was built as plain HTTP with a bearer secret, and a page on plain HTTP has no WebCrypto, so nothing was encrypted.
+- **Fix:** an application-level seal: ChaCha20-Poly1305 (the crate the backups already use) under a key only the QR fragment carries; the phone page has a small RFC 8439 implementation (BigInt Poly1305) since it cannot use `crypto.subtle`; routes are all POST and sealed both ways, with replay and clock checks; plain JSON with the token is accepted only by a test copy.
+- **Guard:** Rust `phone::seal` tests (RFC 8439 vector, replay, route, key, time), window test `src/kernel/phone-seal.test.ts` (the same vector, tamper, long message), and the release smoke's `sealed.mjs` against the running app (7 checks).
+
