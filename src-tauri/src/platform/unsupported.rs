@@ -61,6 +61,9 @@ pub async fn battery() -> Result<Option<super::Battery>> {
 pub async fn wifi() -> Result<super::WiFi> {
     not_yet("Reading Wi-Fi")
 }
+pub async fn router_address() -> Option<String> {
+    None
+}
 pub async fn open_apps() -> Result<Vec<String>> {
     not_yet("Listing open apps")
 }

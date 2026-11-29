@@ -1,7 +1,8 @@
 /**
  * What the dashboard hears from the core besides its own turns: the memory node's health and
  * counts (for the top bar, every 30 s while visible), memory writes (the character's halo
- * pulses), reminders the keeper speaks by itself, turns from the phone link, and an installed
+ * pulses), reminders the keeper speaks by itself, routines whose trigger fired (run as a turn),
+ * turns from the phone link, and an installed
  * update. Also the person's first name from the active keeper's graph, for touch replies.
  */
 import { mindName } from '../kernel/mind-words.ts';
@@ -18,7 +19,7 @@ const UPDATE_ON_FOCUS_MS = 10 * 60_000;
 
 interface Hooks {
   keeper: string | null;
-  assistant: { announce: (text: string, label?: string) => void; record: (said: string, result: TurnResult) => void };
+  assistant: { announce: (text: string, label?: string) => void; record: (said: string, result: TurnResult) => void; send: (text: string, toKeeper?: string) => Promise<void> };
   onCelebrate: () => void;
 }
 
@@ -61,6 +62,11 @@ export function useDashboardEvents({ keeper, assistant, onCelebrate }: Hooks) {
       assistant.announce(s.text, s.reason === 'calendar' ? 'Coming up' : s.reason === 'download' ? 'Downloads' : 'Reminder');
       onCelebrate();
     });
+    // A routine's trigger fired: say why, then run it as an ordinary turn (its plan is shown for approval).
+    const offRoutine = on<{ keeper: string; name: string; why: string }>(EVENTS.routineDue, (r) => {
+      assistant.announce(`Running your ${r.name} routine: ${r.why}.`, 'Routine');
+      void assistant.send(`run my ${r.name}`, r.keeper || undefined);
+    });
     const offPhone = on<{ said: string; result: TurnResult }>(EVENTS.phoneTurn, (p) => assistant.record(p.said, p.result));
     const offUpdate = on<{ version: string }>(EVENTS.appUpdate, (u) => setUpdated(u.version));
     // Back at the window: look for an update (the core installs it; `app://update` says when).
@@ -76,6 +82,7 @@ export function useDashboardEvents({ keeper, assistant, onCelebrate }: Hooks) {
     return () => {
       offWritten();
       offSays();
+      offRoutine();
       offPhone();
       offUpdate();
       window.clearInterval(tick);

@@ -3,6 +3,10 @@
 //! Running a routine gives the keeper those words again, so it goes through everything a
 //! typed request does (the mode's tools, the plan to approve); a routine can never do more than
 //! the person could ask for by typing it.
+//!
+//! A routine may also carry a trigger (`desk:trigger`, its words in `sdk::packs::routine_triggers`):
+//! a time of day, joining a network, or an app opening. A triggered run is the same request,
+//! sent by the window when the trigger fires (through the same plan and approval).
 
 use serde::Serialize;
 
@@ -17,6 +21,7 @@ const PREFIXES: &str = "PREFIX desk: <https://umojaark.com/ns/desk#> PREFIX sche
 /// The most routines a keeper lists.
 pub const MOST: usize = 30;
 const MAX_NAME: usize = 40;
+const MAX_TRIGGER: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +30,10 @@ pub struct Routine {
     pub name: String,
     pub request: String,
     pub at: String,
+    /// When it runs by itself ("daily 07:30", "weekdays 08:00", "network <fingerprint> <label>",
+    /// "app Xcode"); None = only when asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<String>,
 }
 
 /// A routine's name as kept: letters, digits and single spaces, a sane length; None when
@@ -44,7 +53,12 @@ impl Routine {
     pub fn new(name: &str, request: &str, at: &str) -> Option<Routine> {
         let name = clean_name(name)?;
         let request = request.trim();
-        (!request.is_empty()).then(|| Routine { id: id_of(&name), name, request: request.to_string(), at: at.to_string() })
+        (!request.is_empty()).then(|| Routine { id: id_of(&name), name, request: request.to_string(), at: at.to_string(), trigger: None })
+    }
+
+    /// This routine with `trigger` (None: runs only when asked).
+    pub fn triggered(self, trigger: Option<String>) -> Routine {
+        Routine { trigger: trigger.map(|t| t.trim().chars().take(MAX_TRIGGER).collect()).filter(|t: &String| !t.is_empty()), ..self }
     }
 }
 
@@ -53,20 +67,24 @@ impl Record for Routine {
         format!("desk-routine-{}", self.id)
     }
     fn quads(&self) -> Vec<Quad> {
-        AssetBuilder::new(&entity("routine", &self.id)).a("desk:Routine").text(pred::NAME, &self.name).text("desk:request", &self.request).link(pred::BY, ASSISTANT).time(pred::AT, &self.at).build()
+        let asset = AssetBuilder::new(&entity("routine", &self.id)).a("desk:Routine").text(pred::NAME, &self.name).text("desk:request", &self.request).link(pred::BY, ASSISTANT).time(pred::AT, &self.at);
+        match &self.trigger {
+            Some(t) => asset.text("desk:trigger", t).build(),
+            None => asset.build(),
+        }
     }
 }
 
 impl Memory {
     /// The keeper's routines, by name (one bounded query naming its class).
     pub async fn routines(&self) -> Result<Vec<Routine>> {
-        let sparql = format!("{PREFIXES}SELECT ?r ?name ?request ?at WHERE {{ ?r a desk:Routine ; schema:name ?name ; desk:request ?request ; prov:generatedAtTime ?at }} ORDER BY ?name LIMIT {MOST}");
+        let sparql = format!("{PREFIXES}SELECT ?r ?name ?request ?at ?trigger WHERE {{ ?r a desk:Routine ; schema:name ?name ; desk:request ?request ; prov:generatedAtTime ?at . OPTIONAL {{ ?r desk:trigger ?trigger }} }} ORDER BY ?name LIMIT {MOST}");
         let rows = self.client().query(self.place(), &sparql, Layer::Working).await?;
         Ok(rows
             .iter()
             .filter_map(|r| {
                 let name = r.get("name")?.clone();
-                Some(Routine { id: id_of(&name), name, request: r.get("request")?.clone(), at: r.get("at").cloned().unwrap_or_default() })
+                Some(Routine { id: id_of(&name), name, request: r.get("request")?.clone(), at: r.get("at").cloned().unwrap_or_default(), trigger: r.get("trigger").cloned().filter(|t| !t.is_empty()) })
             })
             .collect())
     }
@@ -97,6 +115,10 @@ mod tests {
         assert!(Routine::new("?", "x", "t").is_none(), "a name needs letters");
         assert!(Routine::new("Friday tidy", "   ", "t").is_none(), "and something to run");
         assert!(a.quads().iter().any(|q| q.predicate.ends_with("request")));
+        assert!(!a.quads().iter().any(|q| q.predicate.ends_with("trigger")), "no trigger: runs only when asked");
+        let timed = a.clone().triggered(Some("daily 07:30".into()));
+        assert!(timed.quads().iter().any(|q| q.predicate.ends_with("trigger")));
+        assert_eq!(a.triggered(Some("  ".into())).trigger, None);
         assert_eq!(clean_name("../../etc").as_deref(), Some("etc"));
     }
 }

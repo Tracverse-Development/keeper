@@ -2,7 +2,9 @@
 //! Friday tidy routine" keeps the request under a name (`save-routine`), and "save a routine
 //! called garden check: what's the weather" keeps the request given; "what routines do I
 //! have" lists them (`list-routines`); "forget my Friday tidy routine" erases one
-//! (`forget-routine`). Instant-only abilities: only these words run them, in every mode.
+//! (`forget-routine`). Instant-only abilities: only these words run them, in every mode. A
+//! routine can also run by itself at a time, on joining a network or when an app opens
+//! (`routine_triggers`).
 //!
 //! "Run my Friday tidy" is not an answer but an expansion of what was said ([`expand`]), done
 //! by the assistant before the turn, so the routine's request is treated exactly like a typed
@@ -93,9 +95,10 @@ const UNREADABLE: &str = "I couldn't read your routines just now.";
 async fn list(cx: &Cx<'_>) -> Result<Done> {
     let Ok(list) = cx.memory.routines().await else { return Ok(Done::said(UNREADABLE)) };
     let Some(first) = list.first() else { return Ok(Done::said("You have no routines yet. After I do something for you, say: save that as my Friday tidy routine.")) };
-    let rows: Vec<_> = list.iter().map(|r| json!([r.name, r.request])).collect();
-    let said = format!("You have {} routine{}. Say \"run my {}\" to use one.", list.len(), if list.len() == 1 { "" } else { "s" }, first.name);
-    Ok(Done::said(said).showing_raw(json!([{ "kind": "table", "title": "Your routines", "columns": ["Name", "What it asks me to do"], "rows": rows }])))
+    let when = |r: &Routine| r.trigger.as_deref().and_then(super::routine_triggers::Trigger::parse).map(|t| t.words()).unwrap_or_else(|| "when you ask".into());
+    let rows: Vec<_> = list.iter().map(|r| json!([r.name, r.request, when(r)])).collect();
+    let said = format!("You have {} routine{}. Say \"run my {}\" to use one, or \"run my {} every day at 7am\" to have it run by itself.", list.len(), if list.len() == 1 { "" } else { "s" }, first.name, first.name);
+    Ok(Done::said(said).showing_raw(json!([{ "kind": "table", "title": "Your routines", "columns": ["Name", "What it asks me to do", "Runs"], "rows": rows }])))
 }
 
 async fn forget(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
@@ -135,10 +138,13 @@ async fn keep(memory: &Memory, name: &str, request: &str) -> Result<Done> {
     if !savable(request) {
         return Ok(Done::said("That isn't something I can do as a routine. Say what you want done."));
     }
-    if memory.routines().await.is_ok_and(|l| l.len() >= MOST && !l.iter().any(|r| r.id == id_of(name))) {
+    let kept = memory.routines().await.unwrap_or_default();
+    if kept.len() >= MOST && !kept.iter().any(|r| r.id == id_of(name)) {
         return Ok(Done::said(format!("You already have {MOST} routines. Forget one first.")));
     }
-    let Some(routine) = Routine::new(name, request, &time::now_iso()) else { return Ok(Done::said("That name won't work. Try a short name like Friday tidy.")) };
+    // A routine saved again under its name keeps when it runs by itself.
+    let trigger = kept.into_iter().find(|r| r.id == id_of(name)).and_then(|r| r.trigger);
+    let Some(routine) = Routine::new(name, request, &time::now_iso()).map(|r| r.triggered(trigger)) else { return Ok(Done::said("That name won't work. Try a short name like Friday tidy.")) };
     Ok(Done::said(match memory.save_routine(&routine).await {
         Ok(()) => format!("Saved as {}. Say \"run my {}\" and I'll do this again: {}", routine.name, routine.name, routine.request),
         Err(_) => "I couldn't save that routine just now. Try again in a moment.".into(),

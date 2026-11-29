@@ -17,7 +17,8 @@
 //!              open (Finder, System Settings, Dictionary), change when asked (dark mode,
 //!              volume, stay awake, display, lock, clipboard, screenshot, note, run a Shortcut)
 //!   everyday   exact sums and unit conversions, every system, no network
-//!   routines   save, list and forget routines by name (instant-only); "run my …" is expanded
+//!   routines   save, list and forget routines by name (instant-only); "run my …" is expanded;
+//!              `routine_triggers`: run one by itself at a time, on a network, when an app opens
 //!   clipboard  work on what was copied in any app, at the Mac only (instant-only)
 
 pub mod browser;
@@ -34,5 +35,6 @@ pub mod files;
 pub mod mail;
 pub mod personal;
 pub mod reminders;
+pub mod routine_triggers;
 pub mod routines;
 pub mod video;

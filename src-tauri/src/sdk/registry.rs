@@ -6,6 +6,8 @@ use crate::keepers::kit::roles::Role;
 
 /// Every pack, in the order the mind hears them. A new pack is one line here.
 const PACKS: &[&[Ability]] = &[
+    // First: "run my backup every day at 9" is a trigger, never a request to run it now.
+    packs::routine_triggers::ABILITIES,
     packs::reminders::ABILITIES,
     packs::calendar::ABILITIES,
     // Before `core`: "Good morning! What do you know about me?" is the brief.
@@ -30,7 +32,7 @@ const PACKS: &[&[Ability]] = &[
 ];
 
 /// Every watch (what keepers check on their own, `sdk::watch`). A new watch is one line here.
-pub const WATCHES: &[&super::watch::Watch] = &[&packs::calendar::heads_up::HEADS_UP, &packs::day::schedule::BRIEFS, &packs::files::downloaded::DOWNLOADS];
+pub const WATCHES: &[&super::watch::Watch] = &[&packs::calendar::heads_up::HEADS_UP, &packs::day::schedule::BRIEFS, &packs::files::downloaded::DOWNLOADS, &packs::routine_triggers::TRIGGERS];
 
 /// Every ability this system offers.
 pub fn all() -> impl Iterator<Item = &'static Ability> {

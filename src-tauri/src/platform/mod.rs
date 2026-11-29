@@ -226,6 +226,17 @@ pub async fn wifi() -> Result<WiFi> {
     os::wifi().await
 }
 
+/// The network this Mac is on, as a short private fingerprint (never the address or name
+/// itself): its router's hardware address, else the Wi-Fi name when macOS shows it (only with
+/// Location access). The same network gives the same fingerprint; None when neither is readable.
+pub async fn network_fingerprint() -> Option<String> {
+    let seen = match os::router_address().await {
+        Some(router) => format!("router\u{0}{router}"),
+        None => format!("wifi\u{0}{}", os::wifi().await.ok()?.name?),
+    };
+    Some(crate::kernel::slug::short_hash(&format!("keeper-network\u{0}{seen}"), 12))
+}
+
 /// The apps open in the Dock now (not background helpers), in the system's order.
 pub async fn open_apps() -> Result<Vec<String>> {
     os::open_apps().await

@@ -63,6 +63,28 @@ fn wifi_from(report: &serde_json::Value) -> Option<WiFi> {
     })
 }
 
+/// The router this Mac reaches the internet through, by its hardware address: `route -n get
+/// default` gives the gateway, `arp -n <gateway>` its address. Needs no permission (macOS hides
+/// Wi-Fi names without Location access); None when offline or not on a local network.
+pub async fn router_address() -> Option<String> {
+    let route = tool_output(Command::new("/sbin/route").args(["-n", "get", "default"]), QUICK, "").await.ok()?;
+    let gateway = gateway_from(&route)?;
+    let arp = tool_output(Command::new("/usr/sbin/arp").args(["-n", &gateway]), QUICK, "").await.ok()?;
+    hardware_from(&arp)
+}
+
+/// `route -n get default`: "    gateway: 192.168.1.1" (an IPv4 gateway only).
+fn gateway_from(text: &str) -> Option<String> {
+    let gateway = text.lines().find_map(|l| l.trim().strip_prefix("gateway:"))?.trim();
+    (gateway.parse::<std::net::Ipv4Addr>().is_ok()).then(|| gateway.to_string())
+}
+
+/// `arp -n 192.168.1.1`: "? (192.168.1.1) at a4:2b:b0:1:2:3 on en0 ifscope [ethernet]".
+fn hardware_from(text: &str) -> Option<String> {
+    let address = text.split_whitespace().skip_while(|w| *w != "at").nth(1)?;
+    (address.split(':').count() == 6 && address.split(':').all(|p| !p.is_empty() && p.len() <= 2 && p.chars().all(|c| c.is_ascii_hexdigit()))).then(|| address.to_lowercase())
+}
+
 pub async fn open_apps() -> Result<Vec<String>> {
     Ok(apps_from(&tool_output(Command::new("/usr/bin/lsappinfo").arg("list"), QUICK, "I couldn't see which apps are open.").await?))
 }
@@ -127,6 +149,15 @@ mod tests {
         let held = battery_from("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t80%; AC attached; not charging present: true").unwrap();
         assert_eq!(held.state, "plugged in, not charging");
         assert_eq!(battery_from("Now drawing from 'AC Power'\n"), None, "a desktop Mac has no battery");
+    }
+
+    #[test]
+    fn the_router_is_known_by_its_hardware_address() {
+        assert_eq!(gateway_from("   route to: default\ndestination: default\n    gateway: 192.168.1.1\n  interface: en0\n").as_deref(), Some("192.168.1.1"));
+        assert_eq!(gateway_from("route: writing to routing socket: not in table"), None, "offline");
+        assert_eq!(gateway_from("    gateway: utun4"), None, "a VPN is not a place");
+        assert_eq!(hardware_from("? (192.168.1.1) at A4:2b:b0:1:2:3 on en0 ifscope [ethernet]").as_deref(), Some("a4:2b:b0:1:2:3"));
+        assert_eq!(hardware_from("? (192.168.1.1) at (incomplete) on en0 ifscope [ethernet]"), None);
     }
 
     #[test]
