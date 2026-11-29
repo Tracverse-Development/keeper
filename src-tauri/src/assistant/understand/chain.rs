@@ -49,7 +49,9 @@ fn before(part: &str, previous: Option<&Ask>, mode: &Role) -> Option<Ask> {
         amount => instant::seconds_in(amount, &c[2])?,
     };
     let start = NaiveDateTime::parse_from_str(event["start"].as_str()?, "%Y-%m-%dT%H:%M").ok()?.and_local_timezone(Local).earliest()?;
-    let seconds = (start - Local::now()).num_seconds() - ahead;
+    // A second over, so the reminder lands on the minute and not just before it ("1:29" for 1:30:
+    // the test Mac).
+    let seconds = (start - Local::now()).num_seconds() - ahead + 1;
     if seconds <= 0 {
         return None;
     }
@@ -71,7 +73,8 @@ mod tests {
         assert_eq!(asks[1].1["text"], "get ready for Seed swap");
         let start = chrono::NaiveDateTime::parse_from_str(asks[0].1["start"].as_str().unwrap(), "%Y-%m-%dT%H:%M").unwrap().and_local_timezone(Local).earliest().unwrap();
         let due = Local::now() + chrono::Duration::seconds(asks[1].1["inSeconds"].as_i64().unwrap());
-        assert!(((start - chrono::Duration::hours(1)) - due).num_seconds().abs() <= 2, "an hour before the event");
+        let early = ((start - chrono::Duration::hours(1)) - due).num_seconds();
+        assert!((-2..=0).contains(&early), "an hour before the event, never a minute early ({early} s)");
         assert!(asks_none("remind me an hour before and what's my battery"), "nothing to be before");
     }
 

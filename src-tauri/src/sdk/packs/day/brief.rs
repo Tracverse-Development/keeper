@@ -50,7 +50,7 @@ pub async fn compose(app: &tauri::AppHandle, memory: &Memory, keeper_name: &str)
     // Events and reminders in one time order (`sdk::agenda`, the same rows "what's on tomorrow" shows).
     let agenda = crate::sdk::agenda::rows(&events, &reminders, now);
 
-    let done = done_since(memory, 2, None).await;
+    let (_, done) = done_since(memory, 2, None).await;
 
     let files = crate::pim::recent_files(1, 30).await.unwrap_or_default();
     let mut panels = Vec::new();
@@ -82,19 +82,18 @@ pub async fn compose(app: &tauri::AppHandle, memory: &Memory, keeper_name: &str)
     Done::said(reply).showing_raw(serde_json::Value::Array(panels))
 }
 
-/// What the keeper did in the last `days` days, newest first (at most six); `on`: only that day.
-async fn done_since(memory: &Memory, days: u32, on: Option<chrono::NaiveDate>) -> Vec<serde_json::Value> {
+/// What the keeper did in the last `days` days, newest first: how many, and the newest six;
+/// `on`: only that day.
+async fn done_since(memory: &Memory, days: u32, on: Option<chrono::NaiveDate>) -> (usize, Vec<serde_json::Value>) {
     let args = [("days".to_string(), days.to_string())].into_iter().collect();
     let local_day = |iso: &str| time::parse_iso(iso).map(|t| t.with_timezone(&chrono::Local).date_naive());
     memory
         .ask("actions-recent", &args)
         .await
         .map(|(rows, _)| {
-            rows.iter()
-                .filter(|r| on.is_none() || local_day(r.get("at").map(String::as_str).unwrap_or("")) == on)
-                .take(6)
-                .map(|r| json!({ "when": clock(r.get("at").map(String::as_str).unwrap_or("")), "title": r.get("outcome").cloned().unwrap_or_default() }))
-                .collect()
+            let kept: Vec<_> = rows.iter().filter(|r| on.is_none() || local_day(r.get("at").map(String::as_str).unwrap_or("")) == on).collect();
+            let shown = kept.iter().take(6).map(|r| json!({ "when": clock(r.get("at").map(String::as_str).unwrap_or("")), "title": r.get("outcome").cloned().unwrap_or_default() })).collect();
+            (kept.len(), shown)
         })
         .unwrap_or_default()
 }
@@ -114,7 +113,7 @@ pub async fn evening(app: &tauri::AppHandle, memory: &Memory, keeper_name: &str)
     let ahead: Vec<_> = all.iter().filter(|r| due(r).is_some_and(|d| d >= start && d < end)).cloned().collect();
     let tomorrow_rows = crate::sdk::agenda::rows(&events, &ahead, start);
     let tonight_rows = crate::sdk::agenda::rows(&[], &tonight, now);
-    let done = done_since(memory, 1, Some(local.date_naive())).await;
+    let (done_count, done) = done_since(memory, 1, Some(local.date_naive())).await;
 
     let mut panels = Vec::new();
     if !done.is_empty() {
@@ -127,7 +126,7 @@ pub async fn evening(app: &tauri::AppHandle, memory: &Memory, keeper_name: &str)
         panels.push(json!({ "kind": "agenda", "title": "Tomorrow", "items": tomorrow_rows }));
     }
     let first = events.iter().filter(|e| !e.all_day).filter_map(|e| time::parse_iso(&e.start).map(|t| (t, e.title.trim().trim_end_matches('.').to_string()))).min_by_key(|(t, _)| *t);
-    let reply = evening_line(done.len(), tonight.len(), tomorrow_rows.len(), first.map(|(t, title)| (clock(&time::iso(t)), title)));
+    let reply = evening_line(done_count, tonight.len(), tomorrow_rows.len(), first.map(|(t, title)| (clock(&time::iso(t)), title)));
     let reply = match calendar_note {
         Some(note) => format!("{reply} {note}"),
         None => reply,

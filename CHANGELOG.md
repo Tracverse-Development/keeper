@@ -8,6 +8,40 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.22.0] - 2026-11-28
+
+Your keeper understands more, speaks up on its own, and can be interrupted.
+
+### Added
+- **Briefs at a set time.** Choose a morning and an evening time in Settings, Briefs, reminders and
+  calendar, and your keeper says the brief by itself. The evening brief ("evening brief", "wrap up
+  my day") tells you what it did today, what is still on tonight, and how tomorrow starts.
+- **More heads-ups.** "Time to leave" before an event with a place, using the travel time you
+  choose (where you are going is never sent to a map service); "plug in" when your battery is low
+  and a call is coming; "your download finished"; and after a second snooze, "move it to tomorrow".
+- **Routines that run by themselves.** "Run my garden check every weekday at 7am", "… when I get
+  home", "… when I open Xcode". Anything that changes your computer still shows its plan first.
+  "Stop running my garden check by itself" turns it back.
+- **Follow-ups.** After an answer: "and tomorrow?", "what about London?", "open the second one",
+  "move it to 3".
+- **Two things at once.** "Add the seed swap to my calendar tomorrow at 10am and remind me an hour
+  before" does both, at once, with no waiting for the mind.
+- **Add an event in words.** "Put Dentist on my calendar on Friday at 3:30 pm", "schedule a call
+  with Maya tomorrow at 9am for 30 minutes".
+- **Interrupt by speaking.** While always listening, talk while your keeper is speaking and it
+  stops to listen (Settings, Voice). Your Mac's echo cancellation keeps it from hearing itself;
+  if it ever stops on its own, turn it off there.
+
+### Changed
+- **It understands near misses.** "Hey, can you tell me whats my battery for me?", "whats the
+  wether in Tokyo" and "17 times 23" are answered at once, like the exact words.
+- **It learns from what it had to think about.** Asks your keeper's mind answered with one skill
+  are kept on this Mac (never sent anywhere); the same words asked twice the same way, for a look
+  or an opening, are answered at once. "What did you have to think about?" shows them.
+- **The phone link is encrypted.** Everything between your phone and your Mac is sealed with a
+  key only the QR code holds (FIX-0067).
+- A sum is said in words: "17 times 23 is 391." (FIX-0066).
+
 ## [0.21.4] - 2026-11-28
 
 ### Fixed

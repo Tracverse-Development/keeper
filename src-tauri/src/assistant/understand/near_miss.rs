@@ -11,7 +11,7 @@ use regex::Regex;
 use crate::sdk::instant;
 
 /// Openings and closings around a request that change nothing about it.
-const OPENING: &str = r"(?i)^(?:(?:hey|hi|hello|ok|okay|so|um+|uh+|well|yo|right)[,!.]?\s+)*(?:(?:can|could|would|will) you(?: please)?(?: just)?\s+|please\s+|i (?:want|need|would like|'d like) (?:you )?to\s+|go ahead and\s+|(?:just|quickly)\s+)*(?:tell me\s+(what|when|where|how|which|who)\b)?";
+const OPENING: &str = r"(?i)^(?:(?:hey|hi|hello|ok|okay|so|um+|uh+|well|yo|right)[,!.]?\s+)*(?:(?:can|could|would|will) you(?: please)?(?: just)?\s+|please\s+|i (?:want|need|would like|'d like) (?:you )?to\s+|go ahead and\s+|(?:just|quickly)\s+)*(?:tell me\s+((?:what|when|where|how|which|who)(?:'?s)?)\b)?";
 /// An operation said in words, between two numbers ("17 times 23", "100 divided by 4").
 const SAID_OPERATION: &str = r"(?i)(\d)\s+(times|multiplied by|plus|minus|divided by|over)\s+(-?\d)";
 const CLOSING: &str = r"(?i)[,\s]+(?:for me|please|right now|real quick|thanks|thank you|now)\s*([.!?]*)$";
@@ -112,6 +112,7 @@ mod tests {
         assert_eq!(corrected("Hey, can you please open my documents for me?").as_deref(), Some("open my documents?"));
         assert_eq!(corrected("could you tell me what time it is in Tokyo").as_deref(), Some("what time it is in Tokyo"));
         assert_eq!(corrected("I want you to brief me now").as_deref(), Some("brief me"));
+        assert_eq!(corrected("hey, can you tell me whats my battery for me?").as_deref(), Some("what's my battery?"), "found in the test Mac");
         assert_eq!(corrected("open my documents"), None, "nothing to change");
     }
 
