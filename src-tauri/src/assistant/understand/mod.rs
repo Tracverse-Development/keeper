@@ -119,6 +119,7 @@ mod tests {
     fn near_misses_and_chains_end_in_whole_phrasings() {
         assert_eq!(ids("hey, can you tell me what's my battery for me?", "k"), Some(vec!["battery"]));
         assert_eq!(ids("whats the wether in Tokyo", "k"), Some(vec!["weather"]));
+        assert_eq!(ids("What's 17 times 23?", "k"), Some(vec!["calculate"]), "found by the release smoke");
         assert_eq!(ids("tell me a story about the weather", "k"), None, "a near miss still has to be a whole phrasing");
         assert_eq!(ids("what's my battery and turn on dark mode", "k"), Some(vec!["battery", "dark-mode"]));
         assert_eq!(ids("what's my battery and tell me a joke", "k"), None, "one part for the mind: all of it is");

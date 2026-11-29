@@ -91,6 +91,15 @@ pub fn spawn(server: Arc<tiny_http::Server>, token: String, app: AppHandle) {
                     let result = tauri::async_runtime::block_on(crate::assistant::run_phone_turn(&app, &state, &chat, &text, &mode, body["atMac"].as_bool() == Some(true)));
                     reply_turn(req, &app, &text, result);
                 }
+                // Testing only (KEEPER_TEST_LINK): the message is typed into the window, which sends
+                // and speaks it as a person's own (`test://send`); a harness reads what was said.
+                (Method::Post, "/api/window-turn") if crate::assistant::test_drive::enabled() => {
+                    let mut body = String::new();
+                    let _ = req.as_reader().take(MAX_BODY).read_to_string(&mut body);
+                    let text = serde_json::from_str::<serde_json::Value>(&body).unwrap_or_default()["text"].as_str().unwrap_or_default().to_string();
+                    let _ = app.emit(events::TEST_SEND, json!({ "text": text }));
+                    json_reply(req, 202, json!({ "sent": true }));
+                }
                 // Approve or refuse a plan the keeper showed (the phone sees its steps and token).
                 (Method::Post, "/api/plan") => {
                     let mut body = String::new();

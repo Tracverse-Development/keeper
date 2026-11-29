@@ -40,6 +40,15 @@ if [ "${LOCAL:-}" != "1" ]; then
   bash scripts/proof.sh
   # And the real app, end to end, as a test copy with its own memory (the window shows briefly).
   bash scripts/bench/smoke.sh
+  # And through a real mind (the build Mac's own Claude Code sign-in, the quick model, made-up
+  # messages only): memory, and what the person HEARS (DESK-E2E-MODEL-001; FIX-0065 reached the
+  # founder because no gate had a mind). Skipped only when asked: KEEPER_NO_MODEL=1.
+  if [ -n "${KEEPER_NO_MODEL:-}" ]; then
+    echo "SKIPPED on request (KEEPER_NO_MODEL): the real-mind smoke"
+  else
+    command -v claude > /dev/null || { echo "the real-mind smoke needs Claude Code signed in (or KEEPER_NO_MODEL=1 to skip it on purpose)"; exit 1; }
+    bash scripts/bench/smoke.sh model
+  fi
   echo "Tagging Keeper $version at $(git rev-parse --short HEAD) and pushing $tag (scripts/release-mac.sh builds and publishes it)"
   git tag -a "$tag" -m "Keeper $tag"
   git push origin "$tag"

@@ -10,7 +10,7 @@ unit tests and the node-only proof cannot.
 
 Exit 1 on the first reply that is not what the feature should say.
 """
-import json, sys, time, urllib.request
+import json, re, sys, time, urllib.request
 from pathlib import Path
 
 HOME = Path(sys.argv[1])
@@ -34,16 +34,85 @@ STEPS = [
 
 
 # With a model (`smoke.sh model`): memory through a real mind. Each step: what is said, words the
-# reply must hold (any of), words it must NOT hold, what it proves. Not part of the release gate
-# (a model's wording varies); run by hand after changes to memory or the prompt.
+# reply must hold (any of), words it must NOT hold, what it proves. Run by the release gate when
+# Claude Code is signed in on the build Mac (`scripts/release.sh`), and by hand after changes to
+# memory, the prompt or how replies are spoken.
 MODEL_STEPS = [
     ('Please remember that my sister is called Maya Comet.', ('maya', 'remember', 'got it', 'noted'), (), 'a fact is learned'),
     ('Who should I call for family news?', ('maya',), (), 'it is recalled by meaning, with no word in common'),
     ('Please remember that I live in Arima.', ('arima', 'remember', 'got it', 'noted'), (), 'a single-valued fact is learned'),
     ('I moved to Boston last week.', ('boston',), (), 'a newer fact arrives'),
-    ('Where do I live now?', ('boston',), ('arima',), 'the old address is no longer what it knows'),
+    # The move itself may be mentioned ("you moved there from Arima"); living there may not.
+    ('Where do I live now?', ('boston',), ('live in arima', 'lives in arima', 'still in arima'), 'the old address is no longer what it knows'),
     ('Tidy my memory', ('looks tidy',), (), 'and nothing out of date is left behind'),
 ]
+
+
+# With a model, also what a person HEARS (`smoke.sh model`): each message is typed into the
+# window (the test link's /api/window-turn), which sends it and speaks the reply exactly as for a
+# person; the silenced voice writes each spoken line to spoken.jsonl. No sentence may be said
+# twice in one answer, and "Switching to … mode" at most once (FIX-0065: a mode switch said its
+# whole answer twice and only the founder's ears caught it).
+SPEECH_STEPS = [
+    # (what is typed, needs a mind, words what is heard must hold (any of; none: anything), what it proves)
+    ("What's 17 times 23?", False, ('391',), 'an instant answer (a sum said in words) is said once'),
+    ('Explain how a rainbow forms, in four or five sentences.', True, ('light', 'rain', 'sun'), 'a long answer is said once: early reply, then only the rest'),
+    ('Teach me what a fraction is, with a short quiz.', True, ('fraction',), 'a lesson (a mode switch when the mind moves it to the Tutor) is said once'),
+]
+
+
+def sentences(text):
+    """The sentences of what was said, compared without case or punctuation (3 words or more)."""
+    out = []
+    for part in re.split(r'(?<=[.!?])\s+', text):
+        words = re.sub(r"[^a-z0-9' ]", ' ', part.lower()).split()
+        if len(words) >= 3:
+            out.append(' '.join(words))
+    return out
+
+
+def spoken_since(path, count):
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [json.loads(l)['text'] for l in lines[count:]]
+
+
+def hear(base, token, text, path):
+    """Types `text` into the window and waits until the keeper has finished speaking (nothing new
+    for SETTLE seconds after the first line, at most 150 s). Returns the lines spoken."""
+    before = len(path.read_text().splitlines()) if path.exists() else 0
+    req = urllib.request.Request(f'{base}/api/window-turn', data=json.dumps({'text': text}).encode(), headers={'content-type': 'application/json', 'authorization': f'Bearer {token}'})
+    urllib.request.urlopen(req, timeout=10)
+    started, last_change, seen = time.time(), time.time(), 0
+    while time.time() - started < 150:
+        said = spoken_since(path, before)
+        if len(said) != seen:
+            seen, last_change = len(said), time.time()
+        if seen and time.time() - last_change > SETTLE:
+            return said
+        time.sleep(0.5)
+    return spoken_since(path, before)
+
+
+SETTLE = 8
+
+
+def speech(base, token, with_mind):
+    path, failed = HOME / 'spoken.jsonl', 0
+    steps = [(s, w, p) for s, needs, w, p in SPEECH_STEPS if with_mind or not needs]
+    for said, want, proves in steps:
+        lines = hear(base, token, said, path)
+        all_said = ' '.join(lines)
+        heard = sentences(all_said)
+        twice = sorted({s for s in heard if heard.count(s) > 1})
+        switching = all_said.lower().count('switching to')
+        ok = bool(lines) and not twice and switching <= 1 and (not want or any(w in all_said.lower() for w in want))
+        print(f"{'ok  ' if ok else 'FAIL'}  heard {len(lines)} line(s) for {said!r}: {all_said[:120]!r}  ({proves})")
+        for s in twice:
+            print(f'      said twice: {s!r}')
+        if not lines:
+            print('      nothing was said')
+        failed += 0 if ok else 1
+    return failed, len(steps)
 
 
 def turn(base, token, text, chat):
@@ -71,7 +140,11 @@ def main():
         failed += 0 if ok else 1
         # With a model, the turn's records are written after the reply: give them a moment.
         time.sleep(3 if never or sys.argv[2:3] == ['model'] else 0.5)
-    print(f'\nsmoke: {len(steps) - failed}/{len(steps)} steps as expected')
+    total = len(steps)
+    if not failed:
+        heard_failed, heard_total = speech(base, token, sys.argv[2:3] == ['model'])
+        failed, total = failed + heard_failed, total + heard_total
+    print(f'\nsmoke: {total - failed}/{total} steps as expected')
     sys.exit(1 if failed else 0)
 
 

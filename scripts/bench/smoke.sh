@@ -5,7 +5,8 @@
 # this script started). The real Keeper, its settings and its memory are never touched.
 #   bash scripts/bench/smoke.sh        (BUILD=release for a release build; default debug)
 #   bash scripts/bench/smoke.sh model  memory through a real mind (Claude Code, the quick model): learn,
-#                                      recall by meaning, replace an old fact. Not part of the release gate.
+#                                      recall by meaning, replace an old fact; and what is SPOKEN for a
+#                                      long answer and a lesson (no sentence twice). In the release gate.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 home="$root/misc/smoke-home"
@@ -21,8 +22,13 @@ cat > "$home/settings.json" <<JSON
  "alwaysListening": false, "talkShortcut": "", "autoUpdate": false, "lastBrief": "$today", "voice": "Samantha"}
 JSON
 mode="${BUILD:-debug}"
-bin="$root/src-tauri/target/$mode/keeper"
-(cd "$root/src-tauri" && if [ "$mode" = release ]; then cargo build --release -q; else cargo build -q; fi)
+# The window must be the real one (it sends, shows and SPEAKS each reply), so the page is built
+# and embedded (tauri/custom-protocol), in a target folder of its own: a debug build alone loads
+# the page from the dev server, which is not running, and its window stays blank.
+target="$root/src-tauri/target/smoke"
+bin="$target/$mode/keeper"
+(cd "$root" && npm run -s build > /dev/null)
+(cd "$root/src-tauri" && if [ "$mode" = release ]; then CARGO_TARGET_DIR="$target" cargo build --release -q --features tauri/custom-protocol; else CARGO_TARGET_DIR="$target" cargo build -q --features tauri/custom-protocol; fi)
 KEEPER_HOME="$home" KEEPER_TEST_LINK=1 KEEPER_SILENT=1 "$bin" > "$home/app.log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT

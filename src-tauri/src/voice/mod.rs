@@ -202,6 +202,7 @@ impl Voice {
         // Testing only: KEEPER_SILENT=1 (set by the bench scripts) keeps a test copy quiet on the
         // machine running it. This is the one place the app makes sound. Never set in normal use.
         if std::env::var_os("KEEPER_SILENT").is_some() {
+            crate::assistant::test_drive::record_spoken(text, queue);
             return Ok(());
         }
         let _turn = self.order.lock().await;

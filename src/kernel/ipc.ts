@@ -24,6 +24,7 @@ export const EVENTS = {
   assistantSays: 'assistant://says',
   briefDue: 'brief://due',
   routineDue: 'routine://due',
+  testSend: 'test://send',
   voiceEvent: 'voice://event',
   voiceCommand: 'voice://command',
   setupProgress: 'setup://progress',

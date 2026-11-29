@@ -1,5 +1,6 @@
 //! Near misses: the same request with the words around it ("hey, can you … for me?"), a
-//! contraction written without its apostrophe ("whats"), or one slip of the keys ("wether"). The
+//! contraction written without its apostrophe ("whats"), a sum said in words ("17 times 23"),
+//! or one slip of the keys ("wether"). The
 //! corrected words are asked again of the whole phrasings (`super::one`), never run on their own:
 //! a correction that does not make a whole phrasing is not used.
 
@@ -11,6 +12,8 @@ use crate::sdk::instant;
 
 /// Openings and closings around a request that change nothing about it.
 const OPENING: &str = r"(?i)^(?:(?:hey|hi|hello|ok|okay|so|um+|uh+|well|yo|right)[,!.]?\s+)*(?:(?:can|could|would|will) you(?: please)?(?: just)?\s+|please\s+|i (?:want|need|would like|'d like) (?:you )?to\s+|go ahead and\s+|(?:just|quickly)\s+)*(?:tell me\s+(what|when|where|how|which|who)\b)?";
+/// An operation said in words, between two numbers ("17 times 23", "100 divided by 4").
+const SAID_OPERATION: &str = r"(?i)(\d)\s+(times|multiplied by|plus|minus|divided by|over)\s+(-?\d)";
 const CLOSING: &str = r"(?i)[,\s]+(?:for me|please|right now|real quick|thanks|thank you|now)\s*([.!?]*)$";
 
 /// Contractions often typed without the apostrophe.
@@ -37,7 +40,22 @@ pub fn corrected(said: &str) -> Option<String> {
         words = instant::pattern(&CLOSE, CLOSING).replace(&words, "$1").trim().to_string();
     }
     let mended: Vec<String> = words.split(' ').map(mend).collect();
-    let words = mended.join(" ");
+    let mut words = mended.join(" ");
+    static OPERATION: OnceLock<Regex> = OnceLock::new();
+    // Twice: "2 plus 3 times 4" overlaps at the 3.
+    for _ in 0..2 {
+        words = instant::pattern(&OPERATION, SAID_OPERATION)
+            .replace_all(&words, |c: &regex::Captures| {
+                let sign = match c[2].to_lowercase().as_str() {
+                    "times" | "multiplied by" => "*",
+                    "plus" => "+",
+                    "minus" => "-",
+                    _ => "/",
+                };
+                format!("{} {sign} {}", &c[1], &c[3])
+            })
+            .into_owned();
+    }
     (!words.is_empty() && words != said.trim()).then_some(words)
 }
 
@@ -95,6 +113,14 @@ mod tests {
         assert_eq!(corrected("could you tell me what time it is in Tokyo").as_deref(), Some("what time it is in Tokyo"));
         assert_eq!(corrected("I want you to brief me now").as_deref(), Some("brief me"));
         assert_eq!(corrected("open my documents"), None, "nothing to change");
+    }
+
+    #[test]
+    fn a_sum_said_in_words_is_written_as_one() {
+        assert_eq!(corrected("What's 17 times 23?").as_deref(), Some("What's 17 * 23?"));
+        assert_eq!(corrected("what is 2 plus 3 times 4").as_deref(), Some("what is 2 + 3 * 4"));
+        assert_eq!(corrected("what's 100 divided by 4").as_deref(), Some("what's 100 / 4"));
+        assert_eq!(corrected("remind me 3 times a day"), None, "not between two numbers");
     }
 
     #[test]

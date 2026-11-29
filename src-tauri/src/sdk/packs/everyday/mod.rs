@@ -18,7 +18,27 @@ pub const ABILITIES: &[Ability] = &[
 fn calculate(input: &serde_json::Value) -> Result<Done> {
     let sum = input::text(input, "sum")?;
     let value = maths::evaluate(sum).map_err(DeskError::Invalid)?;
-    Ok(Done::said(format!("{sum} = {}", maths::shown(value))))
+    Ok(Done::said(format!("{} is {}.", said_sum(sum), maths::shown(value))))
+}
+
+/// The sum as it reads aloud as well as on screen: "17 * 23" is "17 times 23" (a voice reads
+/// "*" as a star; found by the release smoke, which hears what is spoken).
+fn said_sum(sum: &str) -> String {
+    let spaced: String = sum.chars().flat_map(|c| if "+-*/^×÷x".contains(c) { vec![' ', c, ' '] } else { vec![c] }).collect();
+    let words: Vec<String> = spaced
+        .split_whitespace()
+        .enumerate()
+        .map(|(i, w)| match w {
+            "*" | "×" | "x" => "times".into(),
+            "/" | "÷" => "divided by".into(),
+            "+" => "plus".into(),
+            // A minus at the start is a negative number's sign.
+            "-" if i > 0 => "minus".into(),
+            "^" => "to the power of".into(),
+            other => other.to_string(),
+        })
+        .collect();
+    words.join(" ").replace("- ", "-")
 }
 
 fn convert(input: &serde_json::Value) -> Result<Done> {
@@ -68,7 +88,9 @@ mod tests {
 
     #[test]
     fn sums_and_conversions_answer_in_a_sentence() {
-        assert_eq!(calculate(&json!({ "sum": "2 * (3 + 4)" })).unwrap().summary, "2 * (3 + 4) = 14");
+        assert_eq!(calculate(&json!({ "sum": "2 * (3 + 4)" })).unwrap().summary, "2 times (3 plus 4) is 14.");
+        assert_eq!(calculate(&json!({ "sum": "17*23" })).unwrap().summary, "17 times 23 is 391.");
+        assert_eq!(calculate(&json!({ "sum": "-5 + 2^3" })).unwrap().summary, "-5 plus 2 to the power of 3 is 3.");
         assert_eq!(convert(&json!({ "value": 5, "from": "km", "to": "miles" })).unwrap().summary, "5 km is 3.107 mi.");
         assert_eq!(convert(&json!({ "value": "100", "from": "c", "to": "f" })).unwrap().summary, "100 °C is 212 °F.");
         assert_eq!(convert(&json!({ "value": 1500, "from": "m", "to": "km" })).unwrap().summary, "1,500 m is 1.5 km.");

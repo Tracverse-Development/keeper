@@ -67,6 +67,8 @@ export function useDashboardEvents({ keeper, assistant, onCelebrate }: Hooks) {
       assistant.announce(`Running your ${r.name} routine: ${r.why}.`, 'Routine');
       void assistant.send(`run my ${r.name}`, r.keeper || undefined);
     });
+    // Testing only: the core's test link (a developer's test copy) types a message here.
+    const offTest = on<{ text: string }>(EVENTS.testSend, (t) => void assistant.send(t.text));
     const offPhone = on<{ said: string; result: TurnResult }>(EVENTS.phoneTurn, (p) => assistant.record(p.said, p.result));
     const offUpdate = on<{ version: string }>(EVENTS.appUpdate, (u) => setUpdated(u.version));
     // Back at the window: look for an update (the core installs it; `app://update` says when).
@@ -83,6 +85,7 @@ export function useDashboardEvents({ keeper, assistant, onCelebrate }: Hooks) {
       offWritten();
       offSays();
       offRoutine();
+      offTest();
       offPhone();
       offUpdate();
       window.clearInterval(tick);

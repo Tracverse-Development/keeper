@@ -9,6 +9,8 @@ pub const ASSISTANT_SAYS: &str = "assistant://says";
 pub const BRIEF_DUE: &str = "brief://due";
 /// A routine's trigger fired (`sdk::packs::routine_triggers`): `{ keeper, name, why }`; the window runs it.
 pub const ROUTINE_DUE: &str = "routine://due";
+/// Testing only (KEEPER_TEST_LINK): a message for the window to send as if typed: `{ text }`.
+pub const TEST_SEND: &str = "test://send";
 /// The voice helper's events (ready, level, partial, final, speech-start, word, speech-end, error).
 pub const VOICE_EVENT: &str = "voice://event";
 /// A spoken command that passed the wake word (always-listening mode).
