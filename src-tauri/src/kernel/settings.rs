@@ -181,6 +181,8 @@ pub struct Settings {
     /// While always listening: wait for "Hey <keeper>" (true), or treat every sentence as meant
     /// for the active keeper (false, "open mic").
     pub wake_word: bool,
+    /// While always listening: the person may interrupt the keeper by speaking (`voice::barge`).
+    pub talk_over: bool,
     /// Answer visually on the Stage (panels) by default; "just text" in a message overrides it.
     pub visual: bool,
     /// Prepare the next scenes in the background (each card of a lesson) so clicking is instant.
@@ -262,6 +264,7 @@ impl Default for Settings {
             eleven_voice_id: String::new(),
             always_listening: false,
             wake_word: true,
+            talk_over: true,
             visual: true,
             prefetch_scenes: true,
             fast_model: "haiku".into(),

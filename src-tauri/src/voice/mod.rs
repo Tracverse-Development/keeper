@@ -14,6 +14,7 @@
 
 pub mod eleven;
 mod replies;
+pub mod barge;
 pub mod wake;
 
 use std::sync::{Arc, Mutex};
@@ -52,7 +53,26 @@ struct Shared {
     /// The keeper (index) a spoken command just went to: when it finishes speaking its answer,
     /// the conversation stays open for a follow-up (`wake::FOLLOW_WINDOW`).
     answering: Option<usize>,
+    /// The person may talk over the keeper while it listens all the time (`barge`).
+    talk_over: bool,
+    /// What the keeper is saying (or said last), to tell its own voice from the person's.
+    saying: String,
+    /// The keeper is speaking now (between speech-start and speech-end).
+    speaking: bool,
+    /// When it last stopped speaking: a sentence just after is checked for its own words too.
+    said_at: Option<std::time::Instant>,
+    /// The person talked over it: the sentence they are saying goes to it without its name.
+    barged: bool,
+    /// When it was talked over: the rest of that answer (still arriving from the window) is
+    /// not said, until the person's new request goes out or `MUTED_FOR` passes.
+    hushed_at: Option<std::time::Instant>,
 }
+
+/// How long the rest of an interrupted answer stays unsaid at most.
+const MUTED_FOR: Duration = Duration::from_secs(10);
+
+/// How long after speaking a sentence of only the keeper's own words is still its echo.
+const ECHO_AFTER: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
 pub struct Voice {
@@ -65,7 +85,7 @@ pub struct Voice {
 
 impl Voice {
     pub fn new() -> Voice {
-        Voice { stdin: Arc::new(AsyncMutex::new(None)), shared: Arc::new(Mutex::new(Shared { mode: Mode::Off, wake: wake::Wake::default(), keepers: Vec::new(), active: String::new(), wake_required: true, answering: None })), replies: Arc::new(Replies::default()), order: Arc::new(AsyncMutex::new(())) }
+        Voice { stdin: Arc::new(AsyncMutex::new(None)), shared: Arc::new(Mutex::new(Shared { mode: Mode::Off, wake: wake::Wake::default(), keepers: Vec::new(), active: String::new(), wake_required: true, answering: None, talk_over: false, saying: String::new(), speaking: false, said_at: None, barged: false, hushed_at: None })), replies: Arc::new(Replies::default()), order: Arc::new(AsyncMutex::new(())) }
     }
 
     pub fn set_keepers(&self, keepers: Vec<(String, String)>, active: String) {
@@ -108,12 +128,33 @@ impl Voice {
                 if replies.deliver(&event) {
                     continue;
                 }
-                let _ = app.emit(events::VOICE_EVENT, &event);
-                if event["type"] == "final" {
-                    route_final(&app, &shared, event["text"].as_str().unwrap_or_default());
+                // Heard while it speaks: its own voice is not shown as the person's words; once the
+                // person talks over it, what they say is.
+                if event["type"] == "partial" && event["speaking"] == true {
+                    if talked_over(&app, &shared, event["text"].as_str().unwrap_or_default()) {
+                        let _ = write_line(&handle, &json!({ "cmd": "hush" })).await;
+                    }
+                    if shared.lock().is_ok_and(|s| s.barged) {
+                        let _ = app.emit(events::VOICE_EVENT, &event);
+                    }
+                    continue;
                 }
-                if event["type"] == "speech-end" {
-                    keep_conversation_open(&app, &shared);
+                let _ = app.emit(events::VOICE_EVENT, &event);
+                match event["type"].as_str() {
+                    Some("final") => route_final(&app, &shared, event["text"].as_str().unwrap_or_default()),
+                    Some("speech-start") => {
+                        if let Ok(mut s) = shared.lock() {
+                            s.speaking = true;
+                        }
+                    }
+                    Some("speech-end") => {
+                        if let Ok(mut s) = shared.lock() {
+                            s.speaking = false;
+                            s.said_at = Some(std::time::Instant::now());
+                        }
+                        keep_conversation_open(&app, &shared);
+                    }
+                    _ => {}
                 }
             }
             // The helper ended (crash or quit): the next call starts a fresh one.
@@ -127,13 +168,7 @@ impl Voice {
 
     async fn send(&self, app: &AppHandle, command: Value) -> Result<()> {
         self.ensure_started(app).await?;
-        let mut guard = self.stdin.lock().await;
-        let stdin = guard.as_mut().ok_or_else(|| DeskError::Io("The voice helper is not running.".into()))?;
-        let mut line = command.to_string();
-        line.push('\n');
-        stdin.write_all(line.as_bytes()).await?;
-        stdin.flush().await?;
-        Ok(())
+        write_line(&self.stdin, &command).await
     }
 
     /// Send `command` (a JSON object) with a fresh `id` and wait up to `ASK_TIMEOUT` for the
@@ -179,10 +214,14 @@ impl Voice {
         self.send(app, json!({ "cmd": "listen", "mode": "once" })).await
     }
 
-    /// Listen all the time for the wake word.
-    pub async fn listen_always(&self, app: &AppHandle) -> Result<()> {
+    /// Listen all the time for the wake word; `talk_over`: the person may interrupt the keeper
+    /// by speaking (`barge`; Settings, "Interrupt by speaking").
+    pub async fn listen_always(&self, app: &AppHandle, talk_over: bool) -> Result<()> {
         self.set_mode(Mode::Always);
-        self.send(app, json!({ "cmd": "listen", "mode": "always" })).await
+        if let Ok(mut s) = self.shared.lock() {
+            s.talk_over = talk_over;
+        }
+        self.send(app, json!({ "cmd": "listen", "mode": "always", "talkOver": talk_over })).await
     }
 
     /// End the sentence now (the push-to-talk key was released): what was heard so far is final.
@@ -206,6 +245,19 @@ impl Voice {
             return Ok(());
         }
         let _turn = self.order.lock().await;
+        // What it says is kept, so its own voice heard back is never taken for the person's.
+        if let Ok(mut s) = self.shared.lock() {
+            // Talked over: the rest of that answer is not said.
+            if s.hushed_at.is_some_and(|at| at.elapsed() < MUTED_FOR) {
+                return Ok(());
+            }
+            if queue && s.speaking {
+                s.saying.push(' ');
+                s.saying.push_str(text);
+            } else {
+                s.saying = text.to_string();
+            }
+        }
         if settings.voice_engine == VoiceEngine::Elevenlabs {
             match eleven::render(text, &settings.eleven_voice_id).await {
                 Ok(path) => return self.send(app, json!({ "cmd": "play", "path": path, "queue": queue })).await,
@@ -241,8 +293,49 @@ fn keep_conversation_open(app: &AppHandle, shared: &Arc<Mutex<Shared>>) {
     let _ = app.emit(events::VOICE_EVENT, json!({ "type": "following", "keeper": keeper, "seconds": wake::FOLLOW_WINDOW.as_secs() }));
 }
 
+/// One line to the helper (shared by `send` and the event loop, which hushes on a barge-in).
+async fn write_line(stdin: &Arc<AsyncMutex<Option<ChildStdin>>>, command: &Value) -> Result<()> {
+    let mut guard = stdin.lock().await;
+    let stdin = guard.as_mut().ok_or_else(|| DeskError::Io("The voice helper is not running.".into()))?;
+    let mut line = command.to_string();
+    line.push('\n');
+    stdin.write_all(line.as_bytes()).await?;
+    stdin.flush().await?;
+    Ok(())
+}
+
+/// Heard while the keeper speaks: when it is the person (`barge::is_the_person`), the keeper is
+/// to stop (true: the caller hushes it), the window is told, and the sentence being said goes
+/// to the keeper without its name.
+fn talked_over(app: &AppHandle, shared: &Arc<Mutex<Shared>>, heard: &str) -> bool {
+    let Ok(mut s) = shared.lock() else { return false };
+    if s.mode != Mode::Always || !s.talk_over || s.barged || !barge::is_the_person(heard, &s.saying) {
+        return false;
+    }
+    s.barged = true;
+    s.hushed_at = Some(std::time::Instant::now());
+    let active = s.active.clone();
+    let index = s.answering.or_else(|| s.keepers.iter().position(|(id, _)| *id == active)).unwrap_or(0);
+    s.wake.follow(index, std::time::Instant::now() + wake::FOLLOW_WINDOW);
+    let _ = app.emit(events::VOICE_EVENT, json!({ "type": "barge-in" }));
+    true
+}
+
 fn route_final(app: &AppHandle, shared: &Arc<Mutex<Shared>>, text: &str) {
     let Ok(mut s) = shared.lock() else { return };
+    // Talking over: the keeper's own voice heard back is never a command, and the person's
+    // sentence keeps only their words.
+    let mut text = text.to_string();
+    if s.mode == Mode::Always && s.talk_over {
+        let lately = s.speaking || s.said_at.is_some_and(|at| at.elapsed() < ECHO_AFTER);
+        if s.barged {
+            text = barge::own_words(&text, &s.saying);
+            s.barged = false;
+        } else if lately && barge::echo(&text, &s.saying) {
+            return;
+        }
+    }
+    let text = text.as_str();
     let active = s.active.clone();
     // (keeper id, command); an empty id means the active keeper.
     let command: Option<(String, String)> = match s.mode {
@@ -279,6 +372,8 @@ fn route_final(app: &AppHandle, shared: &Arc<Mutex<Shared>>, text: &str) {
         Mode::Off => None,
     };
     if let Some((keeper, c)) = command.filter(|(_, c)| !c.trim().is_empty()) {
+        // The person's new request: its answer is said again.
+        s.hushed_at = None;
         let _ = app.emit(events::VOICE_COMMAND, json!({ "text": c, "keeper": keeper }));
     }
 }

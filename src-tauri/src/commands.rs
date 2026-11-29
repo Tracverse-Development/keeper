@@ -28,6 +28,7 @@ pub struct SettingsChange {
     pub eleven_voice_id: Option<String>,
     pub always_listening: Option<bool>,
     pub wake_word: Option<bool>,
+    pub talk_over: Option<bool>,
     pub talk_shortcut: Option<String>,
     pub visual: Option<bool>,
     pub auto_update: Option<bool>,
@@ -118,6 +119,9 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, change: S
         if let Some(w) = change.wake_word {
             s.wake_word = w;
         }
+        if let Some(t) = change.talk_over {
+            s.talk_over = t;
+        }
         if let Some(t) = change.talk_shortcut {
             s.talk_shortcut = t;
         }
@@ -129,9 +133,11 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, change: S
         }
     })?;
     state.voice.set_wake_required(saved.wake_word);
-    if let Some(on) = change.always_listening {
+    // Talking over changes how the helper listens: listening starts again with the new choice.
+    let always = change.always_listening.or(change.talk_over.filter(|_| saved.always_listening).map(|_| true));
+    if let Some(on) = always {
         if on {
-            state.voice.listen_always(&app).await?;
+            state.voice.listen_always(&app, state.settings().talk_over).await?;
         } else {
             state.voice.stop_listening(&app).await?;
         }
@@ -275,7 +281,7 @@ pub async fn voice_listen_once(app: AppHandle, state: State<'_, AppState>) -> Re
 pub async fn voice_stop(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     let always = state.settings().always_listening;
     if always {
-        state.voice.listen_always(&app).await
+        state.voice.listen_always(&app, state.settings().talk_over).await
     } else {
         state.voice.stop_listening(&app).await
     }

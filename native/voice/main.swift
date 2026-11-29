@@ -4,7 +4,7 @@
 // so audio never leaves the computer; speaks with AVSpeechSynthesizer (system voices).
 //
 // Protocol (one JSON object per line):
-//   stdin  {"cmd":"listen","mode":"once"|"always"} {"cmd":"finish"} {"cmd":"stop"} {"cmd":"speak","text":"…","voice":"Samantha"}
+//   stdin  {"cmd":"listen","mode":"once"|"always","talkOver":true?} {"cmd":"finish"} {"cmd":"stop"} {"cmd":"speak","text":"…","voice":"Samantha"}
 //          {"cmd":"play","path":"/…/speech.mp3"} (ElevenLabs audio; mouth follows the loudness)
 //          "queue": true on speak/play: wait for what is being said instead of cutting it off
 //          (the first sentence of a reply is spoken while the rest is still being written)
@@ -28,7 +28,19 @@ func emit(_ event: [String: Any]) {
 /// The ears. One recognition task at a time; a sentence ends after a short silence.
 final class Listener {
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-    private let engine = AVAudioEngine()
+    /// Shared with the talking-over mouth (`mouth.swift`): one engine, so voice processing
+    /// hears what is played and cancels it.
+    private let engine: AVAudioEngine
+    /// Listening with voice processing on, so the keeper may be talked over (`talkOver`).
+    private(set) var talkOver = false
+    /// Whether the keeper is speaking through the engine now (partials then say so), and so
+    /// the engine must keep running when listening stops.
+    var isSpeaking: () -> Bool = { false }
+
+    init(engine: AVAudioEngine) {
+        self.engine = engine
+    }
+
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var silenceTimer: Timer?
@@ -52,7 +64,7 @@ final class Listener {
         emit(["type": "error", "message": words, "needs": what])
     }
 
-    func start(mode: String) {
+    func start(mode: String, talkOver wanted: Bool = false) {
         stop(emitState: false)
         guard let recognizer, recognizer.isAvailable else {
             emit(["type": "error", "message": "Speech recognition is not available on this Mac right now."])
@@ -65,7 +77,7 @@ final class Listener {
         case .notDetermined:
             SFSpeechRecognizer.requestAuthorization { status in
                 DispatchQueue.main.async {
-                    if status == .authorized { self.start(mode: mode) } else { self.refuse("speech") }
+                    if status == .authorized { self.start(mode: mode, talkOver: wanted) } else { self.refuse("speech") }
                 }
             }
             return
@@ -78,7 +90,7 @@ final class Listener {
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .audio) { granted in
                 DispatchQueue.main.async {
-                    if granted { self.start(mode: mode) } else { self.refuse("microphone") }
+                    if granted { self.start(mode: mode, talkOver: wanted) } else { self.refuse("microphone") }
                 }
             }
             return
@@ -87,6 +99,17 @@ final class Listener {
             return
         }
         self.mode = mode
+        // Voice processing is switched while the engine is stopped; it is on only for talking over.
+        if wanted != talkOver {
+            if engine.isRunning && !isSpeaking() { engine.stop() }
+            do {
+                try engine.inputNode.setVoiceProcessingEnabled(wanted)
+                talkOver = wanted
+            } catch {
+                talkOver = false
+                if wanted { emit(["type": "error", "message": "Interrupting by speaking isn't available on this Mac: \(error.localizedDescription)"]) }
+            }
+        }
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0 else {
@@ -99,7 +122,7 @@ final class Listener {
             self?.measure(buffer)
         }
         engine.prepare()
-        do { try engine.start() } catch {
+        do { if !engine.isRunning { try engine.start() } } catch {
             emit(["type": "error", "message": "The microphone could not start: \(error.localizedDescription)"])
             return
         }
@@ -129,7 +152,7 @@ final class Listener {
             let text = result.bestTranscription.formattedString
             if !text.isEmpty && text != lastText {
                 lastText = text
-                emit(["type": "partial", "text": text])
+                emit(["type": "partial", "text": text, "speaking": isSpeaking()])
                 silenceTimer?.invalidate()
                 silenceTimer = Timer.scheduledTimer(withTimeInterval: sentenceGap, repeats: false) { [weak self] _ in self?.finishSentence() }
             }
@@ -180,9 +203,10 @@ final class Listener {
         task = nil
         request?.endAudio()
         request = nil
-        if engine.isRunning {
+        engine.inputNode.removeTap(onBus: 0)
+        // The keeper may still be speaking through the engine (talking over): it keeps running.
+        if engine.isRunning && !isSpeaking() {
             engine.stop()
-            engine.inputNode.removeTap(onBus: 0)
         }
         let was = mode
         mode = "off"
@@ -221,82 +245,31 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { emit(["type": "speech-end"]); onFinish?() }
 }
 
-/// Plays rendered speech (ElevenLabs MP3) and turns its loudness into mouth movement.
-final class Player: NSObject, AVAudioPlayerDelegate {
-    private var player: AVAudioPlayer?
-    private var meter: Timer?
-    var onFinish: (() -> Void)?
-
-    /// Waiting their turn (queued plays), oldest first.
-    private var waiting: [String] = []
-
-    func play(path: String, queue: Bool = false) {
-        if queue, player?.isPlaying == true {
-            waiting.append(path)
-            return
-        }
-        stop()
-        do {
-            let p = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
-            p.isMeteringEnabled = true
-            p.delegate = self
-            player = p
-            emit(["type": "speech-start"])
-            p.play()
-            meter = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-                guard let p = self?.player, p.isPlaying else { return }
-                p.updateMeters()
-                let db = p.averagePower(forChannel: 0)
-                emit(["type": "mouth", "value": Double(min(1, max(0, (db + 42) / 34)))])
-            }
-        } catch {
-            emit(["type": "error", "message": "The voice audio could not play."])
-            emit(["type": "speech-end"])
-        }
-    }
-
-    func stop() {
-        waiting.removeAll()
-        meter?.invalidate()
-        if player?.isPlaying == true {
-            player?.stop()
-            emit(["type": "speech-end"])
-        }
-        player = nil
-    }
-
-    func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
-        meter?.invalidate()
-        if !waiting.isEmpty {
-            let next = waiting.removeFirst()
-            let rest = waiting
-            player = nil
-            play(path: next)
-            waiting = rest
-            return
-        }
-        emit(["type": "mouth", "value": 0])
-        emit(["type": "speech-end"])
-        onFinish?()
-    }
-}
-
 final class Helper {
-    let listener = Listener()
+    let audio = AVAudioEngine()
+    lazy var listener = Listener(engine: audio)
+    lazy var mouth = EngineMouth(engine: audio)
     let speaker = Speaker()
     let player = Player()
     let pim = Pim()
     let documents = Documents()
     /// The mode to go back to after speaking.
     var resumeMode = "off"
+    /// The person may talk over the keeper while it listens all the time (`listen` says so).
+    var talkOver = false
+    /// Speaking goes through the listening engine now (always listening, talking over on).
+    private var overEngine: Bool { listener.mode == "always" && listener.talkOver && !mouth.broken }
 
     init() {
+        // After speaking, listening starts again, unless it never stopped (talking over).
         let resume: () -> Void = { [weak self] in
-            guard let self, self.resumeMode == "always" else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.listener.start(mode: "always") }
+            guard let self, self.resumeMode == "always", self.listener.mode == "off" else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.listener.start(mode: "always", talkOver: self.talkOver) }
         }
         speaker.onFinish = resume
         player.onFinish = resume
+        mouth.onFinish = resume
+        listener.isSpeaking = { [weak self] in self?.mouth.speaking ?? false }
     }
 
     func handle(_ command: [String: Any]) {
@@ -307,7 +280,8 @@ final class Helper {
         case "listen":
             let mode = (command["mode"] as? String) == "always" ? "always" : "once"
             resumeMode = mode == "always" ? "always" : "off"
-            listener.start(mode: mode)
+            talkOver = mode == "always" && (command["talkOver"] as? Bool ?? false)
+            listener.start(mode: mode, talkOver: talkOver)
         case "finish":
             listener.finish()
         case "stop":
@@ -316,19 +290,30 @@ final class Helper {
         case "speak":
             let text = command["text"] as? String ?? ""
             guard !text.isEmpty else { return }
-            if listener.mode != "off" { listener.stop(emitState: false) }
             let queue = command["queue"] as? Bool ?? false
+            if overEngine {
+                if !queue { speaker.hush(); player.stop() }
+                mouth.speak(text, voiceName: command["voice"] as? String ?? "Samantha", queue: queue)
+                return
+            }
+            if listener.mode != "off" { listener.stop(emitState: false) }
             if !queue { player.stop() }
             speaker.speak(text, voiceName: command["voice"] as? String ?? "Samantha", queue: queue)
         case "play":
             guard let path = command["path"] as? String, path.hasSuffix(".mp3") else { return }
-            if listener.mode != "off" { listener.stop(emitState: false) }
             let queue = command["queue"] as? Bool ?? false
+            if overEngine {
+                if !queue { speaker.hush(); player.stop() }
+                mouth.play(path: path, queue: queue)
+                return
+            }
+            if listener.mode != "off" { listener.stop(emitState: false) }
             if !queue { speaker.hush() }
             player.play(path: path, queue: queue)
         case "hush":
             speaker.hush()
             player.stop()
+            mouth.hush()
         case "authorize":
             authorize()
         case "voices":

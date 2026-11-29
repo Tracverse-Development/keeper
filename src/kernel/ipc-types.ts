@@ -132,6 +132,7 @@ export interface Settings {
   elevenVoiceId: string;
   alwaysListening: boolean;
   wakeWord: boolean;
+  /** While always listening, the person may interrupt the keeper by speaking. */ talkOver?: boolean;
   talkShortcut: string;
   /** Answer visually on the Stage by default. */
   visual: boolean;
@@ -361,7 +362,7 @@ export interface Overview {
   traces: QueryTrace[];
 }
 
-export type SettingsChange = Partial<Pick<Settings, 'agentActions' | 'voice' | 'voiceEngine' | 'elevenVoiceId' | 'alwaysListening' | 'wakeWord' | 'talkShortcut' | 'autoUpdate' | 'visual' | 'prefetchScenes' | 'fastModel' | 'askBeforeActing' | 'quickReplies' | 'monthlyCapUsd' | 'headsUpMinutes' | 'briefAt' | 'eveningAt' | 'leaveMinutes' | 'downloadHeadsUp'>> & { /** The maker's [name, link] for shared packs; an empty name clears both. */ maker?: [string, string] };
+export type SettingsChange = Partial<Pick<Settings, 'agentActions' | 'voice' | 'voiceEngine' | 'elevenVoiceId' | 'alwaysListening' | 'wakeWord' | 'talkOver' | 'talkShortcut' | 'autoUpdate' | 'visual' | 'prefetchScenes' | 'fastModel' | 'askBeforeActing' | 'quickReplies' | 'monthlyCapUsd' | 'headsUpMinutes' | 'briefAt' | 'eveningAt' | 'leaveMinutes' | 'downloadHeadsUp'>> & { /** The maker's [name, link] for shared packs; an empty name clears both. */ maker?: [string, string] };
 
 export type Phase = 'recalling' | 'thinking' | 'acting' | 'redirected' | 'remembering' | 'done';
 

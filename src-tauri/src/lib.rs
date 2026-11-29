@@ -144,7 +144,7 @@ pub fn run() {
                     }
                 }
                 if state.settings().setup_complete && state.settings().always_listening {
-                    let _ = state.voice.listen_always(&app_handle).await;
+                    let _ = state.voice.listen_always(&app_handle, state.settings().talk_over).await;
                 }
             });
             Ok(())

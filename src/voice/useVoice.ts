@@ -49,6 +49,10 @@ export function useVoice(onCommand: (text: string, keeper: string) => void) {
         case 'overheard':
           setState((s) => (s.attention?.kind === 'woken' ? s : { ...s, attention: attentionFrom('overheard', Date.now(), undefined, e.text) }));
           break;
+        // Talked over: it stopped and listens for the rest, with no name needed.
+        case 'barge-in':
+          setState((s) => ({ ...s, speaking: false, mouth: 0, attention: attentionFrom('following', Date.now(), 8) }));
+          break;
         case 'following':
           setState((s) => ({ ...s, attention: attentionFrom('following', Date.now(), e.seconds) }));
           break;

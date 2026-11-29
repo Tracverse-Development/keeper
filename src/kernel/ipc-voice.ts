@@ -2,11 +2,14 @@
 export type VoiceEvent =
   | { type: 'ready'; onDevice: boolean }
   | { type: 'level'; value: number }
-  | { type: 'partial'; text: string }
+  /** `speaking`: heard while the keeper spoke, after the person talked over it (`barge-in`). */
+  | { type: 'partial'; text: string; speaking?: boolean }
   | { type: 'final'; text: string }
   | { type: 'listening'; on: boolean; mode?: string }
   | { type: 'woken'; keeper?: string }
   | { type: 'following'; keeper?: string; seconds: number }
+  /** The person talked over the keeper: it stopped and listens for the rest (no name needed). */
+  | { type: 'barge-in' }
   /** Always listening heard a sentence without the keeper's name (shown a moment, never kept). */
   | { type: 'overheard'; text: string }
   | { type: 'speech-start' }

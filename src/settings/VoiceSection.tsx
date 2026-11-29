@@ -89,8 +89,17 @@ export function VoiceSection({ settings, name, save }: { settings: Settings; nam
           </button>
         </div>
       )}
+      {settings.alwaysListening && (
+        <label className="toggle">
+          <input type="checkbox" checked={settings.talkOver ?? true} onChange={(e) => save({ talkOver: e.target.checked })} />
+          <span>
+            <strong>Interrupt by speaking</strong>
+            <span className="muted small">Talk while {name} is speaking and it stops to listen. Your Mac's echo cancellation keeps it from hearing itself. If it ever stops on its own, turn this off.</span>
+          </span>
+        </label>
+      )}
       {settings.alwaysListening && !settings.wakeWord && (
-        <p className="muted small">Open mic: every sentence {name} hears is answered and saved to your DKG memory, including anything said nearby. It stops listening while it speaks.</p>
+        <p className="muted small">Open mic: every sentence {name} hears is answered and saved to your DKG memory, including anything said nearby.{settings.talkOver === false ? ' It stops listening while it speaks.' : ''}</p>
       )}
       {error && <p className="error-line">{error}</p>}
     </div>

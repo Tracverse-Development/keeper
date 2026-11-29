@@ -27,7 +27,7 @@ export const SECTIONS: readonly { id: SectionId; group: GroupId; title: string; 
   { id: 'showing', group: 'how', title: 'Showing things', words: 'visual panels stage text prepare scenes quick replies helper model speed' },
   { id: 'reminders', group: 'how', title: 'Briefs, reminders and calendar', words: 'reminder heads up calendar event notification warn before minutes meeting brief morning evening schedule leave travel battery download' },
   { id: 'spending', group: 'how', title: 'Spending', words: 'cost money limit cap budget dollars month price' },
-  { id: 'voice', group: 'how', title: 'Voice', words: 'speak listen microphone always listening wake word elevenlabs sound talk' },
+  { id: 'voice', group: 'how', title: 'Voice', words: 'speak listen microphone always listening wake word elevenlabs sound talk interrupt talk over barge' },
   { id: 'button', group: 'how', title: 'Keeper button', words: 'shortcut hotkey keyboard push to talk key' },
   { id: 'phone', group: 'how', title: 'Your phone', words: 'mobile qr pair link iphone android' },
   { id: 'share', group: 'data', title: 'Share', words: 'pack export import send file keeper soul' },
