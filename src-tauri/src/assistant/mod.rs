@@ -212,6 +212,18 @@ pub async fn brief_today(app: AppHandle, state: State<'_, AppState>) -> Result<O
     Ok(Some(run_turn(&app, &state, "", "", "Brief me", "").await?))
 }
 
+/// A brief at its set time (`brief://due` from `sdk::packs::day::schedule`, which already marked
+/// the day): "morning" or "evening", run as an ordinary turn so it is shown, spoken and kept.
+#[tauri::command]
+pub async fn brief_now(app: AppHandle, state: State<'_, AppState>, kind: String) -> Result<TurnResult> {
+    let said = match kind.as_str() {
+        "morning" => "Brief me",
+        "evening" => "Evening brief",
+        _ => return Err(DeskError::Invalid("There is no such brief.".into())),
+    };
+    run_turn(&app, &state, "", "", said, "").await
+}
+
 /// The Stop button: end the turn in progress (the engine process is killed; paused work is
 /// continued first, so nothing is left frozen).
 #[tauri::command]

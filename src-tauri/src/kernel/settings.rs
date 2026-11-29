@@ -217,6 +217,17 @@ pub struct Settings {
     /// Minutes before a calendar event the keeper gives a heads-up (0 = off; one of
     /// `sdk::packs::calendar::heads_up::LEADS`). Missing from an older file: the default, 10.
     pub heads_up_minutes: u32,
+    /// The times of day ("07:30", local) the keeper says the morning and evening briefs by
+    /// itself ("" = off: the morning one then shows only on opening). `sdk::packs::day::schedule`.
+    pub brief_at: String,
+    pub evening_at: String,
+    /// The day the evening brief was last said (YYYY-MM-DD).
+    pub last_evening_brief: String,
+    /// The person's own travel time: "time to leave" that long before an event with a place
+    /// (0 = off; one of `heads_up::TRAVEL`). No map service is ever asked.
+    pub leave_minutes: u32,
+    /// Say when a download in the Downloads folder finishes.
+    pub download_heads_up: bool,
     /// The kit (souls, modes, wardrobe) lives in the `kit` sub-graph of the home graph.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kit_moved: bool,
@@ -265,6 +276,11 @@ impl Default for Settings {
             maker_name: String::new(),
             maker_link: String::new(),
             heads_up_minutes: DEFAULT_HEADS_UP,
+            brief_at: String::new(),
+            evening_at: String::new(),
+            last_evening_brief: String::new(),
+            leave_minutes: 0,
+            download_heads_up: true,
             kit_moved: false,
             assistant_name: String::new(),
             graph_id: String::new(),

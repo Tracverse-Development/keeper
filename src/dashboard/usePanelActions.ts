@@ -9,7 +9,7 @@
  *   (`earlyReply`): each is spoken at once, the later ones queued after what is being said and
  *   only the part not already said (`unsaid`); the final result speaks whatever is left
  * - the brief is asked for once when the keeper's screen first opens (the core shows it at most
- *   once a day)
+ *   once a day), and at the morning and evening times the person set (`brief://due`)
  */
 import { useEffect, useRef } from 'react';
 
@@ -29,7 +29,7 @@ interface Deps {
   streak: () => void;
   announce: (text: string) => void;
   decide: (token: string, approve: boolean) => Promise<void>;
-  brief: () => Promise<void>;
+  brief: (kind?: 'morning' | 'evening') => Promise<void>;
   /** Send a message to the keeper (a submitted form continues the conversation). */
   send: (text: string) => void;
   /** Put words in the talk box for the person to finish, without sending (a draft's "Change something"). */
@@ -57,6 +57,9 @@ export function usePanelActions(deps: Deps) {
       }),
     [],
   );
+
+  // A brief at the time the person set (the core's schedule watch decided it is due).
+  useEffect(() => on<{ kind: 'morning' | 'evening' }>(EVENTS.briefDue, (e) => void ref.current.brief(e.kind)), []);
 
   // Once per keeper opened; the core decides whether today's brief was already shown.
   useEffect(() => {

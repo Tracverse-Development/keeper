@@ -30,7 +30,7 @@ const PACKS: &[&[Ability]] = &[
 ];
 
 /// Every watch (what keepers check on their own, `sdk::watch`). A new watch is one line here.
-pub const WATCHES: &[&super::watch::Watch] = &[&packs::calendar::heads_up::HEADS_UP];
+pub const WATCHES: &[&super::watch::Watch] = &[&packs::calendar::heads_up::HEADS_UP, &packs::day::schedule::BRIEFS, &packs::files::downloaded::DOWNLOADS];
 
 /// Every ability this system offers.
 pub fn all() -> impl Iterator<Item = &'static Ability> {

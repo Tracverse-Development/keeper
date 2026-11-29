@@ -58,7 +58,7 @@ export function useDashboardEvents({ keeper, assistant, onCelebrate }: Hooks) {
       setNow(Date.now());
     });
     const offSays = on<{ text: string; reason?: string }>(EVENTS.assistantSays, (s) => {
-      assistant.announce(s.text, s.reason === 'calendar' ? 'Coming up' : 'Reminder');
+      assistant.announce(s.text, s.reason === 'calendar' ? 'Coming up' : s.reason === 'download' ? 'Downloads' : 'Reminder');
       onCelebrate();
     });
     const offPhone = on<{ said: string; result: TurnResult }>(EVENTS.phoneTurn, (p) => assistant.record(p.said, p.result));

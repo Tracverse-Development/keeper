@@ -38,6 +38,9 @@
 .new-keeper h3 { margin: 0; font-family: var(--font-serif); font-size: var(--text-2xl); color: var(--cream-50); }
 .model-row { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
 .model-row .field { height: 40px; }
+/* A field with its on/off beside it (a brief's time). */
+.model-row-inline { display: flex; align-items: center; gap: var(--space-3); }
+.model-row-inline .field { flex: 1; }
 
 /* A chat row: the chat, with its Delete over the right edge (shown on hover or focus, so the
    chat keeps its full width; a second press erases). */

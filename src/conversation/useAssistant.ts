@@ -183,8 +183,9 @@ export function useAssistant(keeper: string | null, onReply: (result: TurnResult
   /** Approve or refuse the plan the keeper showed before acting. */
   const decide = (token: string, approve: boolean) => run(approve ? 'Approved. Go ahead.' : "Don't do it.", () => core.planDecide(token, approve));
 
-  /** The morning brief, once a day (nothing happens when it was already shown today). */
-  const brief = () => run('', () => core.briefToday());
+  /** The morning brief, once a day (nothing happens when it was already shown today); with a
+   *  kind, the brief due at its set time (`brief://due`). */
+  const brief = (kind?: 'morning' | 'evening') => run('', () => (kind ? core.briefNow(kind) : core.briefToday()));
 
   /** Something the keeper said by itself (a reminder, a brain change, a reaction to a touch). */
   const announce = (text: string, label = 'Keeper') => {

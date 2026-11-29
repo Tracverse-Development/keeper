@@ -22,6 +22,7 @@ export type WorkState = 'idle' | 'running' | 'paused';
 export const EVENTS = {
   assistantPhase: 'assistant://phase',
   assistantSays: 'assistant://says',
+  briefDue: 'brief://due',
   voiceEvent: 'voice://event',
   voiceCommand: 'voice://command',
   setupProgress: 'setup://progress',
@@ -184,6 +185,8 @@ export const core = {
   stageAction: (action: PanelAction, keeper?: string) => invoke<ActionDone>('stage_action', { keeper, action }),
   planDecide: (token: string, approve: boolean) => invoke<TurnResult>('plan_decide', { token, approve }),
   briefToday: () => invoke<TurnResult | null>('brief_today'),
+  /** A brief said at its set time (`brief://due`): always given, the core already checked the day. */
+  briefNow: (kind: 'morning' | 'evening') => invoke<TurnResult>('brief_now', { kind }),
   /** Start the next turn's engine now (opening, switching keeper, coming back); returns spares ready. */
   /** The Stop button: end the turn in progress. */
   cancel: () => invoke<void>('assistant_cancel'),

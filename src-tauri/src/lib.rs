@@ -162,6 +162,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             assistant::assistant_turn,
             assistant::brief_today,
+            assistant::brief_now,
             assistant::warm::assistant_warm,
             assistant::assistant_cancel,
             assistant::assistant_pause,

@@ -2,11 +2,15 @@
 //! mind (instant-only abilities: only these words run them, in every mode):
 //!
 //! - `brief`        "brief me", "good morning", "what's on today": the morning brief (`brief`)
+//! - `evening-brief` "evening brief", "wrap up my day": today done, tomorrow ahead (`brief`)
 //! - `recent-work`  "what was I working on yesterday", "my recent files": files changed lately
 //! - `week-review`  "week in review", "how was my week": the week from memory (`week`)
 //! - `start-focus`, `stop-focus`  "focus for 25 minutes", "stop the focus session" (`crate::focus`)
+//!
+//! `schedule` says both briefs by themselves at the times the person set.
 
 mod brief;
+pub mod schedule;
 mod week;
 
 use std::sync::OnceLock;
@@ -26,6 +30,13 @@ pub const ABILITIES: &[Ability] = &[
         access: Access::Personal,
         platforms: ALL, modes: &[], instant: Instant::Only(brief_words),
         run: |_, cx| Box::pin(async move { Ok(brief::compose(cx.app, cx.memory, &keeper_name(cx)?).await) }),
+    },
+    Ability {
+        id: "evening-brief",
+        how: "\"evening brief\", \"wrap up my day\": what was done today, what is still open, and tomorrow's agenda, in one scene",
+        access: Access::Personal,
+        platforms: ALL, modes: &[], instant: Instant::Only(evening_words),
+        run: |_, cx| Box::pin(async move { Ok(brief::evening(cx.app, cx.memory, &keeper_name(cx)?).await) }),
     },
     Ability {
         id: "recent-work",
@@ -59,6 +70,8 @@ pub const ABILITIES: &[Ability] = &[
 
 /// A prefix: "Good morning! What's new?" is the brief too.
 const BRIEF_ASKS: &str = r"(?i)^(?:brief me|morning brief|good morning|what(?:'s| is) on (?:today|my day)|catch me up)\b.*$";
+/// The evening brief's words (whole phrasings: "good evening" alone is a greeting for the mind).
+const EVENING_ASKS: &str = r"(?i)^(?:please\s+)?(?:(?:give me )?(?:my |the |an )?evening brief(?:ing)?|wrap up (?:my|the) day|end of (?:my |the )?day (?:brief|summary|wrap[- ]?up)|how did (?:my day|today) go)\s*[?.!]?$";
 /// "What was I working on yesterday?", "what files did I change today", "my recent files" (the
 /// rest of the words say since when).
 const RECENT_ASKS: &str = r"(?i)^(?:please\s+)?(?:can you (?:see|tell me|show me)\s+)?(?:what (?:was i|were i|have i been|i was|i have been|i(?:.ve)? been) (?:working on|doing on (?:my|the) (?:computer|mac))|what (?:files )?did i (?:work on|change|edit)|(?:show (?:me )?)?(?:my )?recent (?:files|work))\b([^?]*)\??$";
@@ -69,6 +82,11 @@ const STOP_FOCUS_ASKS: &str = r"(?i)^(?:please\s+)?(?:stop|end|cancel|finish)\s+
 fn brief_words(said: &str) -> Option<serde_json::Value> {
     static R: OnceLock<Regex> = OnceLock::new();
     instant::whole(&R, BRIEF_ASKS, said)
+}
+
+fn evening_words(said: &str) -> Option<serde_json::Value> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    instant::whole(&R, EVENING_ASKS, said)
 }
 
 fn week_words(said: &str) -> Option<serde_json::Value> {
@@ -161,6 +179,8 @@ mod tests {
     fn the_brief_and_the_week_are_asked_in_whole_words() {
         assert!(brief_words("Good morning! What's new?").is_some() && brief_words("brief me").is_some());
         assert!(brief_words("give me a brief history of Rome").is_none());
+        assert!(evening_words("Evening brief").is_some() && evening_words("wrap up my day").is_some() && evening_words("How did today go?").is_some());
+        assert!(evening_words("good evening").is_none() && evening_words("tell me about the evening star").is_none());
         assert!(week_words("How was my week?").is_some() && week_words("review my essay").is_none());
     }
 }

@@ -35,11 +35,14 @@ pub const ABILITIES: &[Ability] = &[
     },
     Ability {
         id: "snooze",
-        how: "\"snooze\", \"snooze for 15 minutes\", \"remind me again in 20 minutes\": the reminder that just went off comes back",
+        how: "\"snooze\", \"snooze for 15 minutes\", \"remind me again in 20 minutes\", \"move it to tomorrow\": the reminder that just went off comes back",
         access: Access::Memory,
         platforms: ALL, modes: &[], instant: Instant::Only(snooze_words),
         run: |input, cx| Box::pin(async move {
             let state = cx.app.state::<crate::state::AppState>();
+            if input["tomorrow"] == true {
+                return Ok(Done::said(actions::to_tomorrow(&state).await?));
+            }
             Ok(Done::said(actions::snooze(&state, input["minutes"].as_i64()).await?))
         }),
     },
@@ -56,6 +59,9 @@ fn list_words(said: &str) -> Option<serde_json::Value> {
 
 /// The minutes asked for (`null`: more than snoozing allows).
 fn snooze_words(said: &str) -> Option<serde_json::Value> {
+    if actions::to_tomorrow_words(said) {
+        return Some(serde_json::json!({ "tomorrow": true }));
+    }
     actions::snooze_minutes(said).map(|minutes| serde_json::json!({ "minutes": minutes }))
 }
 

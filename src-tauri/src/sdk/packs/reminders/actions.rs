@@ -1,6 +1,7 @@
 //! What happens to a reminder after it is set: it comes round again when it repeats, it can be
 //! snoozed once it has fired ("snooze", "snooze for 15 minutes"), and it can be deleted from the
-//! list (erased from the keeper's graph, and it will not fire).
+//! list (erased from the keeper's graph, and it will not fire). A reminder snoozed a second time
+//! offers to move it to tomorrow ("move it to tomorrow": 9 in the morning).
 
 use std::sync::OnceLock;
 
@@ -15,6 +16,28 @@ use crate::state::AppState;
 
 const DEFAULT_SNOOZE: i64 = 10;
 const MAX_SNOOZE: i64 = 240;
+/// The hour "move it to tomorrow" sets a reminder for.
+const TOMORROW_HOUR: u32 = 9;
+
+/// How many times each reminder (by its words) was snoozed today; in memory only.
+static SNOOZED: std::sync::LazyLock<std::sync::Mutex<(Option<chrono::NaiveDate>, std::collections::HashMap<String, u32>)>> = std::sync::LazyLock::new(Default::default);
+
+/// Counts one more snooze of `text` today and returns the count (a new day starts from zero).
+fn count_snooze(text: &str) -> u32 {
+    let Ok(mut seen) = SNOOZED.lock() else { return 1 };
+    let today = chrono::Local::now().date_naive();
+    if seen.0 != Some(today) {
+        *seen = (Some(today), Default::default());
+    }
+    let n = seen.1.entry(text.to_lowercase()).or_insert(0);
+    *n += 1;
+    *n
+}
+
+/// What a snooze adds once the same reminder was put off before today.
+pub fn snoozed_again(count: u32) -> Option<String> {
+    (count >= 2).then(|| format!(" That's {count} snoozes today. If now isn't a good time, say \"move it to tomorrow\"."))
+}
 
 /// A repeating reminder that fired (or was announced as missed) is written for its next time
 /// (the first one still in the future), in its keeper's memory, and scheduled. Its past
@@ -110,6 +133,15 @@ pub async fn settle_missed(state: &AppState, keeper_id: &str, closed_at: Option<
     said
 }
 
+/// "move it to tomorrow", "push that to tomorrow morning": the reminder that went off, at 9 tomorrow.
+pub const TOMORROW: &str = r"(?i)^(?:please\s+)?(?:move|push|put|snooze|save)\s+(?:it|that|this)(?:\s+off)?\s+(?:to|until|till|for)\s+tomorrow(?:\s+morning)?\s*[.!]?$|^(?:please\s+)?remind me (?:again\s+)?tomorrow(?:\s+morning)?\s*[.!]?$";
+
+/// Whether the words move the reminder that went off to tomorrow.
+pub fn to_tomorrow_words(said: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(TOMORROW).expect("pattern")).is_match(said.trim())
+}
+
 /// "snooze", "snooze it for 15 minutes", "remind me again in 20 minutes".
 pub const SNOOZE: &str = r"(?i)^(?:please\s+)?(?:snooze(?:\s+(?:it|that))?(?:\s+(?:for\s+)?(\d{1,3})\s*(?:min(?:ute)?s?)?)?|remind me again(?:\s+in\s+(\d{1,3})\s*(?:min(?:ute)?s?))?)\s*[.!]?$";
 
@@ -128,12 +160,28 @@ pub fn snooze_minutes(said: &str) -> Option<Option<i64>> {
 pub async fn snooze(state: &AppState, minutes: Option<i64>) -> Result<String> {
     let Some(minutes) = minutes else { return Ok(format!("I can snooze for up to {MAX_SNOOZE} minutes.")) };
     let Some(last) = state.reminders.last_fired() else { return Ok("There's no reminder to snooze: none has gone off since I started.".into()) };
+    again_at(state, &last, time::now() + Duration::minutes(minutes)).await?;
+    let more = snoozed_again(count_snooze(&last.text)).unwrap_or_default();
+    Ok(format!("Snoozed. I'll remind you to {} again in {minutes} minute{}.{more}", last.text.trim_end_matches('.'), if minutes == 1 { "" } else { "s" }))
+}
+
+/// "Move it to tomorrow": the reminder that went off comes back at `TOMORROW_HOUR` tomorrow.
+pub async fn to_tomorrow(state: &AppState) -> Result<String> {
+    let Some(last) = state.reminders.last_fired() else { return Ok("There's no reminder to move: none has gone off since I started.".into()) };
+    let day = chrono::Local::now().date_naive().succ_opt().unwrap_or_default();
+    let Some(at) = day.and_hms_opt(TOMORROW_HOUR, 0, 0).and_then(|t| t.and_local_timezone(chrono::Local).earliest()) else { return Ok("I couldn't work out tomorrow morning's time.".into()) };
+    again_at(state, &last, at.with_timezone(&chrono::Utc)).await?;
+    Ok(format!("Moved. I'll remind you to {} tomorrow at {TOMORROW_HOUR} in the morning.", last.text.trim_end_matches('.')))
+}
+
+/// The reminder `last` once more, at `at`, in its keeper's memory and on the clock.
+async fn again_at(state: &AppState, last: &Reminder, at: chrono::DateTime<chrono::Utc>) -> Result<()> {
     let keeper = state.keeper_or_active(&last.keeper)?;
     let memory = state.memory_for(&keeper)?;
-    let again = Reminder::new(&last.text, &time::iso(time::now() + Duration::minutes(minutes)), &time::now_iso()).repeating("", &keeper.id);
+    let again = Reminder::new(&last.text, &time::iso(at), &time::now_iso()).repeating("", &keeper.id);
     memory.write(&again).await;
     state.reminders.schedule(again);
-    Ok(format!("Snoozed. I'll remind you to {} again in {minutes} minute{}.", last.text.trim_end_matches('.'), if minutes == 1 { "" } else { "s" }))
+    Ok(())
 }
 
 /// Delete a reminder: it is erased from the keeper's graph and will not fire.
@@ -170,6 +218,19 @@ mod tests {
         assert!(!was_missed(now - Duration::hours(4), closed, now), "it fired while Keeper was still open");
         assert!(!was_missed(now + Duration::minutes(5), closed, now), "still ahead");
         assert!(!was_missed(now - Duration::hours(30), now - Duration::hours(40), now), "older than a day is noise");
+    }
+
+    #[test]
+    fn a_second_snooze_offers_tomorrow() {
+        assert_eq!(snoozed_again(1), None);
+        assert_eq!(snoozed_again(2).unwrap(), " That's 2 snoozes today. If now isn't a good time, say \"move it to tomorrow\".");
+        assert_eq!(count_snooze("Stretch"), 1);
+        assert_eq!(count_snooze("stretch"), 2, "the same reminder, whatever the case");
+        for said in ["move it to tomorrow", "Push that to tomorrow morning.", "remind me tomorrow", "snooze it until tomorrow"] {
+            assert!(to_tomorrow_words(said), "{said}");
+        }
+        assert!(!to_tomorrow_words("move the meeting to tomorrow"), "an event is the mind's");
+        assert_eq!(snooze_minutes("move it to tomorrow"), None, "not a snooze in minutes");
     }
 
     #[test]

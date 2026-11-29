@@ -37,6 +37,12 @@ pub struct SettingsChange {
     pub quick_replies: Option<bool>,
     /// Minutes before a calendar event for the heads-up (0 = off; only the offered leads are kept).
     pub heads_up_minutes: Option<u32>,
+    /// The morning and evening brief times ("07:30"; "" = off; anything else is ignored).
+    pub brief_at: Option<String>,
+    pub evening_at: Option<String>,
+    /// Travel minutes for the "time to leave" heads-up (0 = off; only the offered values are kept).
+    pub leave_minutes: Option<u32>,
+    pub download_heads_up: Option<bool>,
     /// The monthly spending limit in dollars (0 = none).
     pub monthly_cap_usd: Option<f64>,
     /// The maker's name and link put on shared packs (both given together; an empty name clears them).
@@ -75,6 +81,18 @@ pub async fn save_settings(app: AppHandle, state: State<'_, AppState>, change: S
         }
         if let Some(m) = change.heads_up_minutes.filter(|m| crate::sdk::packs::calendar::heads_up::LEADS.contains(m)) {
             s.heads_up_minutes = m;
+        }
+        if let Some(at) = change.brief_at.filter(|t| t.is_empty() || crate::sdk::packs::day::schedule::clock_time(t).is_some()) {
+            s.brief_at = at;
+        }
+        if let Some(at) = change.evening_at.filter(|t| t.is_empty() || crate::sdk::packs::day::schedule::clock_time(t).is_some()) {
+            s.evening_at = at;
+        }
+        if let Some(m) = change.leave_minutes.filter(|m| crate::sdk::packs::calendar::heads_up::TRAVEL.contains(m)) {
+            s.leave_minutes = m;
+        }
+        if let Some(d) = change.download_heads_up {
+            s.download_heads_up = d;
         }
         if let Some((name, link)) = &change.maker {
             // Kept as cleaned (a link that is not a plain https address is dropped).

@@ -12,6 +12,7 @@
 //! `find` holds the instant answers about the person's files and folders (`find-files`,
 //! `show-folder`, `open-folder`).
 
+pub mod downloaded;
 pub mod find;
 pub mod manage;
 

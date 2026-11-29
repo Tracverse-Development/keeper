@@ -149,6 +149,10 @@ export interface Settings {
   monthlyCapUsd?: number;
   autoUpdate: boolean;
   /** Minutes before a calendar event for the keeper's heads-up (0 = off; 5, 10, 15 or 30). */ headsUpMinutes: number;
+  /** The morning brief's time of day ("07:30"); absent or "" = only on opening and when asked. */ briefAt?: string;
+  /** The evening brief's time of day ("21:00"); absent or "" = off. */ eveningAt?: string;
+  /** Travel minutes for the "time to leave" heads-up before an event with a place (0 = off). */ leaveMinutes?: number;
+  /** Say when a download finishes. */ downloadHeadsUp: boolean;
 }
 
 export interface ModelOption {
@@ -357,7 +361,7 @@ export interface Overview {
   traces: QueryTrace[];
 }
 
-export type SettingsChange = Partial<Pick<Settings, 'agentActions' | 'voice' | 'voiceEngine' | 'elevenVoiceId' | 'alwaysListening' | 'wakeWord' | 'talkShortcut' | 'autoUpdate' | 'visual' | 'prefetchScenes' | 'fastModel' | 'askBeforeActing' | 'quickReplies' | 'monthlyCapUsd' | 'headsUpMinutes'>> & { /** The maker's [name, link] for shared packs; an empty name clears both. */ maker?: [string, string] };
+export type SettingsChange = Partial<Pick<Settings, 'agentActions' | 'voice' | 'voiceEngine' | 'elevenVoiceId' | 'alwaysListening' | 'wakeWord' | 'talkShortcut' | 'autoUpdate' | 'visual' | 'prefetchScenes' | 'fastModel' | 'askBeforeActing' | 'quickReplies' | 'monthlyCapUsd' | 'headsUpMinutes' | 'briefAt' | 'eveningAt' | 'leaveMinutes' | 'downloadHeadsUp'>> & { /** The maker's [name, link] for shared packs; an empty name clears both. */ maker?: [string, string] };
 
 export type Phase = 'recalling' | 'thinking' | 'acting' | 'redirected' | 'remembering' | 'done';
 
