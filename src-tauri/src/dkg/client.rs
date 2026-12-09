@@ -142,6 +142,21 @@ impl DkgClient {
         Ok(serde_json::from_value(v)?)
     }
 
+    /// Write a Knowledge Asset that Keeper keeps one of (a keeper's profile, its soul), replacing
+    /// the copy already there: the node seals a written asset and refuses a second write under its
+    /// name, so the old copy is discarded and the new one written (FIX-0068: setup run again over
+    /// an existing node stopped at "already finalized").
+    pub async fn replace_asset(&self, place: impl Into<super::Place>, name: &str, quads: &[Quad]) -> Result<Written> {
+        let place = place.into();
+        match self.write_asset(place.clone(), name, quads).await {
+            Err(DeskError::Exists(_)) => {
+                self.discard(place.clone(), name).await?;
+                self.write_asset(place, name, quads).await
+            }
+            other => other,
+        }
+    }
+
     /// Discard a Knowledge Asset from Working Memory: its triples leave this node (erasure).
     /// Names are Keeper's own (`desk-…`: letters, digits, dashes), never the person's words.
     pub async fn discard(&self, place: impl Into<super::Place>, name: &str) -> Result<()> {
@@ -245,5 +260,50 @@ mod words_tests {
         let other = super::refused_words(400, r#"{"error":"Bad SPARQL","code":"X"}"#);
         assert_eq!(other, "Your memory node answered with an error (400). It said: Bad SPARQL");
         assert_eq!(super::refused_words(500, "plain words"), "Your memory node answered with an error (500). It said: plain words");
+    }
+}
+
+#[cfg(test)]
+mod replace_tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    /// A node that answers each request in turn with the next (status, body), and keeps the paths.
+    fn fake_node(answers: Vec<(u16, &'static str)>) -> (u16, std::sync::mpsc::Receiver<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (status, body) in answers {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let mut length = 0;
+                loop {
+                    let mut header = String::new();
+                    reader.read_line(&mut header).unwrap();
+                    if header.trim().is_empty() { break; }
+                    if let Some(v) = header.to_lowercase().strip_prefix("content-length:") { length = v.trim().parse().unwrap(); }
+                }
+                let mut rest = vec![0; length];
+                reader.read_exact(&mut rest).unwrap();
+                tx.send(line.split(' ').nth(1).unwrap_or_default().to_string()).unwrap();
+                let mut out = stream;
+                write!(out, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        (port, rx)
+    }
+
+    // FIX-0068: a second setup over the same node found the profile sealed and stopped.
+    #[tokio::test]
+    async fn a_sealed_asset_is_discarded_and_written_again() {
+        let written = r#"{"name":"desk-profile","assertionUri":"u","alreadyExists":true,"status":"wm-sealed","kaUal":"ual"}"#;
+        let (port, paths) = fake_node(vec![(409, r#"{"code":"KA_ASSERTION_ALREADY_FINALIZED"}"#), (200, r#"{"discarded":true}"#), (200, written)]);
+        let client = super::DkgClient::new(&crate::dkg::node::NodeLocation { home: Default::default(), port, token: "t".into() });
+        let result = client.replace_asset("graph", "desk-profile", &[]).await;
+        let seen: Vec<String> = paths.try_iter().collect();
+        assert_eq!(seen, ["/api/knowledge-assets", "/api/knowledge-assets/desk-profile/wm/discard", "/api/knowledge-assets"]);
+        assert!(result.is_ok(), "{result:?}");
     }
 }

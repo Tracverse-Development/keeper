@@ -167,6 +167,8 @@ async fn answer_in(app: &tauri::AppHandle, state: &AppState, memory: &Memory, ke
 /// the turn like a request from the mind (the mode's rules apply and it is recorded as a
 /// `desk:Action`); an `Instant::Only` one is run here, and its sentences and panels are the answer.
 async fn instant(app: &tauri::AppHandle, state: &AppState, memory: &Memory, keeper: &KeeperProfile, said: &str, at_the_mac: bool) -> Option<Thought> {
+    // "Hi Nova, remind me in 10 minutes to stretch": the ask without the greeting (FIX-0068).
+    let said = crate::sdk::instant::addressed(said, &keeper.name);
     let asks = super::understand::asked(said, &crate::keepers::kit::roles::get(&keeper.role), &keeper.id)?;
     let cx = Cx { app, memory, reminders: &state.reminders, keeper: &keeper.id, at_the_mac };
     let mut thought = Thought::default();

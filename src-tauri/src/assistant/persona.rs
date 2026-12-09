@@ -18,7 +18,7 @@ fn pick(lines: &[String]) -> String {
 /// What the assistant says when its engine changes.
 pub fn brain_changed(to: &str) -> String {
     pick(&[
-        format!("Master, you've decided to alter my brain. Updating… I'm now thinking with {to}."),
+        format!("Updating my brain… done. I'm now thinking with {to}."),
         format!("A new mind? Bold choice. Rewiring my thoughts… done. {to} is in charge up here now."),
         format!("Brain transplant underway… and complete. Hello from {to}. My memories came with me, of course. They live on your DKG."),
         format!("Switching minds. Hold still… there. I'm running on {to} from here on."),

@@ -148,6 +148,10 @@ pub async fn setup_finish(state: State<'_, AppState>, brain: String, model: Stri
             s.voice = voice;
         }
         s.setup_complete = true;
+        // A new install is not shown "What's new" for changes it never saw (FIX-0068).
+        s.last_seen_version = env!("CARGO_PKG_VERSION").to_string();
+        // Nor an empty "Brief me" chat before they have said a word: the first brief is tomorrow's.
+        s.last_brief = chrono::Local::now().format("%Y-%m-%d").to_string();
     })?;
     Ok(())
 }

@@ -57,9 +57,13 @@ export function EngineSetup({ onReady }: { onReady: () => void }) {
         </p>
       )}
       {stage === 'installed' && (
-        <button type="button" className="btn btn-primary" onClick={signIn}>
-          Sign in to Claude
-        </button>
+        <>
+          {/* FIX-0068: the card above still said "Install Claude Code" once it was installed. */}
+          <p className="muted small">Claude Code is installed. Sign in with your Claude account to use it.</p>
+          <button type="button" className="btn btn-primary" onClick={signIn}>
+            Sign in to Claude
+          </button>
+        </>
       )}
       {stage === 'signing-in' && (
         <p className="muted small">

@@ -31,6 +31,8 @@ const RULES: &[(&str, Rule)] = &[
     ("recall_all", recall_all),
     ("recall_actions", recall_actions),
     ("ask_name", ask_name),
+    ("who_are_you", who_are_you),
+    ("thanks", thanks),
     ("time_now", time_now),
     ("greeting", greeting),
     ("help", help),
@@ -39,7 +41,8 @@ const RULES: &[(&str, Rule)] = &[
 
 /// The built-in mind's answer to what was said (a rule's, or the fallback).
 pub fn think(ctx: &Context) -> Thought {
-    let said = ctx.said.trim();
+    // "Hi Nova! My name is Sam.": the words without the greeting and the keeper's name (FIX-0068).
+    let said = crate::sdk::instant::addressed(&ctx.said, &ctx.assistant_name);
     RULES.iter().find_map(|(_, rule)| rule(said, ctx)).unwrap_or_else(|| fallback(ctx))
 }
 
@@ -192,6 +195,20 @@ fn ask_name(said: &str, ctx: &Context) -> Option<Thought> {
     })
 }
 
+/// "Who are you?": the keeper says who it is, not what it cannot do (FIX-0068).
+fn who_are_you(said: &str, ctx: &Context) -> Option<Thought> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(&R, r"(?i)^(?:who are you|what(?:'s| is) your name|who am i talking to)\s*[?.!]*$").find(said)?;
+    Some(reply(format!("I'm {}, your keeper. I remember what you tell me on your own memory node, and I do quick things on this Mac. Ask \"what can you do?\" to hear them.", ctx.assistant_name)))
+}
+
+/// "Thanks!": a plain answer, not the list of what the built-in mind can do (FIX-0068).
+fn thanks(said: &str, _: &Context) -> Option<Thought> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(&R, r"(?i)^(?:thanks|thank you|thx|ty|cheers)(?: (?:so much|a lot|very much|again))?(?: \p{L}+)?\s*[!.]*$").find(said)?;
+    Some(reply("You're welcome."))
+}
+
 /// The time HERE. "What time is it in Tokyo?" is the `time-in` ability's (its phrasings run it
 /// first); a place it does not know is not answered with the local time (FIX-0053).
 fn time_now(said: &str, ctx: &Context) -> Option<Thought> {
@@ -236,8 +253,13 @@ fn question_about_me(said: &str, ctx: &Context) -> Option<Thought> {
     let best = ctx.facts.iter().find(|f| {
         let t = f.text.to_lowercase();
         asked.iter().any(|w| t.contains(w))
-    })?;
-    Some(reply(format!("From your memory graph: {}.", lower_first(&best.text))))
+    });
+    match best {
+        Some(fact) => Some(reply(format!("From your memory graph: {}.", lower_first(&fact.text)))),
+        // "Where do I live?" with nothing known: say so, not the list of what it can do (FIX-0068).
+        None if about_the_person(&lower) => Some(reply("I don't know that yet. Tell me, and I'll remember it.")),
+        None => None,
+    }
 }
 
 fn fallback(ctx: &Context) -> Thought {
@@ -255,6 +277,13 @@ fn said_starts(said: &str, words: &str) -> bool {
     said.trim().to_lowercase().starts_with(words)
 }
 
+/// A question about the person themselves (where they live, what they like, their family),
+/// as opposed to their computer ("what's my IP address?"), which the built-in mind cannot answer.
+fn about_the_person(lower: &str) -> bool {
+    const ABOUT: &[&str] = &["do i live", "favourite", "favorite", "birthday", "how old am i", "do i like", "do i love", "do i work", "my job", "my wife", "my husband", "my partner", "my sister", "my brother", "my mum", "my mom", "my dad", "my son", "my daughter", "my dog", "my cat", "am i from"];
+    ABOUT.iter().any(|w| lower.contains(w))
+}
+
 fn identity(facts: &[Fact], prefix: &str) -> Option<String> {
     facts.iter().find_map(|f| f.text.strip_prefix(prefix).map(str::to_string))
 }
@@ -268,82 +297,5 @@ fn join_naturally(items: &[String]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn ctx(said: &str, facts: Vec<Fact>) -> Context {
-        Context { said: said.into(), assistant_name: "Keeper".into(), identity: String::new(), facts, recent: vec![], elsewhere: vec![], now_local: "Tuesday 25 November 2026, 10:42".into(), may_act: false, visual: true, guard: None, can_act: false, job: String::new(), feelings: None, style: String::new(), attached: None, page: None }
-    }
-
-    #[test]
-    fn learns_a_name_in_the_second_person() {
-        let t = think(&ctx("My name is Ada", vec![]));
-        assert_eq!(t.remember[0], Learned { text: "Your name is Ada".into(), category: "identity".into(), about: vec![] });
-    }
-
-    #[test]
-    fn learns_preferences_and_answers_from_them() {
-        let t = think(&ctx("I love sorrel at Christmas", vec![]));
-        assert_eq!(t.remember[0].text, "You love sorrel at Christmas");
-        assert_eq!(t.remember[0].category, "preference");
-        let fact = Fact::new("Your favourite drink is sorrel", "preference", "2026-11-25T10:00:00Z");
-        let a = think(&ctx("what's my favourite drink?", vec![fact]));
-        assert!(a.reply.contains("sorrel"), "{}", a.reply);
-    }
-
-    #[test]
-    fn memory_questions_and_forgetting_become_requests() {
-        let q = think(&ctx("what did you do today?", vec![]));
-        assert_eq!((q.actions[0].skill.as_str(), q.actions[0].input["question"].as_str(), q.actions[0].input["days"].as_str()), ("ask-memory", Some("actions-recent"), Some("1")));
-        assert_eq!(think(&ctx("what did we talk about this week", vec![])).actions[0].input["question"], "turns-recent");
-        let f = think(&ctx("forget that I live in Port of Spain", vec![]));
-        assert_eq!(f.forget, vec!["You live in Port of Spain".to_string()]);
-    }
-
-    // FIX-0053: "My name is Amos and I love cricket" saved the name as "Amos and I love cricket".
-    #[test]
-    fn a_name_stops_at_a_joining_word_and_the_rest_is_learned_too() {
-        let t = think(&ctx("My name is Amos and I love cricket", vec![]));
-        let learned: Vec<(&str, &str)> = t.remember.iter().map(|l| (l.text.as_str(), l.category.as_str())).collect();
-        assert_eq!(learned, vec![("Your name is Amos", "identity"), ("You love cricket", "preference")]);
-        assert!(t.reply.contains("Amos") && t.reply.contains("you love cricket"), "{}", t.reply);
-        for (said, name) in [("Hi, my name is Mary Jane.", "Mary Jane"), ("my name is Ada, I live in Port of Spain", "Ada"), ("call me Ishmael!", "Ishmael"), ("My name's Kwame but everyone calls me K", "Kwame")] {
-            assert_eq!(think(&ctx(said, vec![])).remember[0].text, format!("Your name is {name}"), "{said}");
-        }
-        let place = think(&ctx("my name is Ada, I live in Port of Spain", vec![]));
-        assert_eq!(place.remember[1].text, "You live in Port of Spain");
-        assert_eq!(think(&ctx("My name is Kwame but everyone calls me K", vec![])).remember.len(), 1, "not a statement: only the name");
-    }
-
-    // FIX-0053: the built-in mind held its own copies of abilities (remind, open, switch engine,
-    // list reminders) that misread "show me a video…" as an app and "remind me in 10 minutes
-    // to…" as nothing. Those are abilities now, run by their own words before any mind.
-    #[test]
-    fn the_built_in_mind_holds_no_ability_rules() {
-        let names: Vec<&str> = RULES.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, ["memory_question", "forget", "my_name_is", "remember_that", "statement", "recall_all", "recall_actions", "ask_name", "time_now", "greeting", "help", "question_about_me"]);
-        let system = crate::keepers::kit::roles::get("system");
-        for said in ["remind me to call Maya in 10 minutes", "remind me in 10 minutes to stretch", "open Notes", "open umojaark.com", "switch your brain to Claude Code", "What reminders do I have?", "show me a video on how to tie a tie", "turn on dark mode"] {
-            assert!(think(&ctx(said, vec![])).actions.is_empty(), "{said} is not the built-in mind's");
-            assert!(crate::sdk::instant::asked(said, &system).is_some(), "{said} is an ability's own words");
-        }
-    }
-
-    #[test]
-    fn the_time_here_is_not_the_time_elsewhere() {
-        assert_eq!(think(&ctx("what time is it?", vec![])).reply, "It's Tuesday 25 November 2026, 10:42.");
-        assert!(!think(&ctx("what time is it in Atlantis?", vec![])).reply.contains("10:42"));
-    }
-
-    #[test]
-    fn help_says_what_works_without_an_ai() {
-        let said = think(&ctx("what can you do?", vec![])).reply;
-        assert!(said.contains("without an AI") && said.contains("remind me in 10 minutes") && said.contains("video"), "{said}");
-        assert!(think(&ctx("remind me to call Maya at 5", vec![])).reply.contains("5 pm"), "an unclear time is asked about");
-    }
-
-    #[test]
-    fn pronouns_swap_cleanly() {
-        assert_eq!(to_second_person("I'm allergic to my cat, I think"), "You're allergic to your cat, you think");
-    }
-}
+#[path = "reflex_tests.rs"]
+mod tests;

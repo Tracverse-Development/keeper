@@ -19,13 +19,15 @@ pub const ABILITIES: &[Ability] = &[
     Ability { id: "wifi", how: "{} says which Wi-Fi network the Mac is on and how strong the signal is", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(wifi_words), run: |_, _| Box::pin(wifi()) },
     Ability { id: "disk-space", how: "{} says how much space is free on the startup disk", access: Access::Look, platforms: ALL, modes: &["assistant"], instant: Instant::Also(disk_words), run: |_, _| Box::pin(async { disk_space() }) },
     Ability { id: "computer-status", how: "\"how's my computer\", \"system status\": the processor and memory load right now, as a chart", access: Access::Look, platforms: ALL, modes: &[], instant: Instant::Only(status_words), run: |_, _| Box::pin(async { Ok(status()) }) },
-    Ability { id: "open-apps", how: "{} lists the apps open right now", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::No, run: |_, _| Box::pin(open_apps()) },
+    Ability { id: "open-apps", how: "{} lists the apps open right now", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(open_apps_words), run: |_, _| Box::pin(open_apps()) },
     Ability { id: "time-in", how: "{\"place\": \"Tokyo\"} tells the time now in a city or country (or an IANA zone like Europe/Paris)", access: Access::Look, platforms: MAC, modes: &["assistant", "companion"], instant: Instant::Also(time_in_words), run: |input, _| Box::pin(time_in(input)) },
     Ability { id: "list-shortcuts", how: "{} lists the person's Shortcuts (from the Shortcuts app)", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(shortcuts_words), run: |_, _| Box::pin(list_shortcuts()) },
 ];
 
 /// The whole phrasings that ask for a reading at once; anything else about the battery or the
 /// network ("why does my battery drain so fast?") goes to the mind.
+/// "What apps are open?", "which apps are running", "list my open apps" (FIX-0068).
+const OPEN_APPS_ASKS: &str = r"(?i)^(?:please\s+)?(?:(?:what|which) apps (?:are|do i have) (?:open|running)(?: right now| now)?|(?:show|list|tell)(?: me)? (?:my |the |all )?(?:open|running) apps)\s*[?.!]?$";
 const BATTERY_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) my battery(?: level| at)?|how much battery (?:do i have|is left|have i got)(?: left)?|battery(?: level| status)?|is my (?:mac|laptop|computer) charging|how(?:'s| is) my battery)\s*[?.!]?$";
 const WIFI_ASKS: &str = r"(?i)^(?:please\s+)?(?:what wi-?fi am i on|which wi-?fi (?:am i on|is this)|what(?:'s| is) my wi-?fi(?: signal| network)?|how(?:'s| is) my wi-?fi(?: signal)?|wi-?fi (?:signal|status))\s*[?.!]?$";
 const DISK_ASKS: &str = r"(?i)^(?:please\s+)?(?:how much (?:free )?(?:disk |storage )?space (?:do i have|is left|have i got)(?: left)?(?: on (?:my|this) (?:mac|computer|disk|drive))?|(?:free )?disk space|how full is (?:my|this) (?:disk|drive|mac|computer))\s*[?.!]?$";
@@ -36,6 +38,11 @@ const STATUS_ASKS: &str = r"(?i)^(?:how(?:'s| is) my (?:computer|mac|system)|sys
 fn status_words(said: &str) -> Option<serde_json::Value> {
     static R: OnceLock<Regex> = OnceLock::new();
     instant::whole(&R, STATUS_ASKS, said)
+}
+
+fn open_apps_words(said: &str) -> Option<serde_json::Value> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    instant::whole(&R, OPEN_APPS_ASKS, said)
 }
 
 fn battery_words(said: &str) -> Option<serde_json::Value> {

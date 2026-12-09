@@ -8,6 +8,27 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.22.1] - 2026-12-09
+
+Fixes from a first-run test on a fresh Mac: the things a new person hits in their first hour.
+
+### Fixed
+- **"Hi Nova, …" works.** A greeting or your keeper's name at the start no longer hides what you
+  asked: "Hi Nova! My name is Sam" is remembered, "Hi Nova, remind me…" sets the reminder.
+- **"Move it to 3" means 3 in the afternoon**, and "set a timer for 5 minutes" works.
+- **"What apps are open?"** is answered without an AI mind.
+- **Plain answers to "thanks", "who are you?"** and to a question about you it doesn't know yet,
+  instead of the list of what it can do.
+- **Your keeper won't switch to a mind this Mac doesn't have** (Codex not installed), and Settings
+  no longer offers one. The Claude card says when Claude Code is installed and needs a sign-in.
+- **Settings and the Memory drawer open on top of a web page**, and the page comes back when they
+  close. "Add a keeper" opens full size instead of squeezed into the sidebar.
+- **A new install starts clean:** no "What's new" and no empty "Brief me" chat before you've said
+  a word. Running setup again over the same memory node no longer stops at "already finalized".
+- The microphone and speech prompts say "Keeper".
+
+FIX-0068.
+
 ## [0.22.0] - 2026-11-28
 
 Your keeper understands more, speaks up on its own, and can be interrupted.

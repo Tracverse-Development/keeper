@@ -159,13 +159,17 @@ pub fn move_words(said: &str) -> Option<serde_json::Value> {
     (hour <= 23 && minute <= 59).then(|| serde_json::json!({ "hour": hour, "minute": minute, "half": c.get(3).map(|h| h.as_str().to_lowercase()) }))
 }
 
+/// Before this hour, a bare "3" or "12" is never the night: it is the afternoon (or noon).
+const FIRST_MORNING_HOUR: u32 = 7;
+
 /// The next moment at `hour:minute` after `now` (local): with am/pm as said; without, a bare hour
-/// up to 12 is whichever of the morning or afternoon comes first ("move it to 3" at 1 pm is 3 pm).
+/// up to 12 is whichever of the morning or afternoon comes first ("move it to 3" at 1 pm is 3 pm),
+/// but never the small hours: "move it to 3" at 4 pm is 3 pm tomorrow, not 3 am (FIX-0068).
 pub fn next_at(hour: u32, minute: u32, half: Option<&str>, now: chrono::DateTime<chrono::Local>) -> Option<chrono::DateTime<chrono::Local>> {
     let hours: Vec<u32> = match half {
         Some(h) if (1..=12).contains(&hour) => vec![hour % 12 + if h == "p" { 12 } else { 0 }],
         Some(_) => return None,
-        None if (1..=12).contains(&hour) => vec![hour % 12, hour % 12 + 12],
+        None if (1..=12).contains(&hour) => [hour % 12, hour % 12 + 12].into_iter().filter(|h| *h >= FIRST_MORNING_HOUR).collect(),
         None => vec![hour],
     };
     let today = now.date_naive();
@@ -304,6 +308,13 @@ mod tests {
         assert_eq!(hour(9, Some("a")).as_deref(), Some("29 09:00"), "9 am has passed: tomorrow");
         assert_eq!(hour(17, None).as_deref(), Some("28 17:00"));
         assert_eq!(hour(13, Some("p")), None);
+        // FIX-0068: "move it to 3" at 4:26 pm became 3 am tomorrow.
+        let four_pm = chrono::Local.with_ymd_and_hms(2026, 12, 9, 16, 26, 0).unwrap();
+        let later = |h, half| next_at(h, 0, half, four_pm).map(|t| t.format("%d %H:%M").to_string());
+        assert_eq!(later(3, None).as_deref(), Some("10 15:00"), "3 after 3 pm is tomorrow afternoon");
+        assert_eq!(later(3, Some("a")).as_deref(), Some("10 03:00"), "3 am when said");
+        assert_eq!(later(12, None).as_deref(), Some("10 12:00"), "a bare 12 is noon");
+        assert_eq!(later(8, None).as_deref(), Some("09 20:00"));
     }
 
     #[test]

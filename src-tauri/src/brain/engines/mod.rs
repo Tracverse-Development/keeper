@@ -130,10 +130,20 @@ fn missing(program: &str, help: &str) -> Option<String> {
 }
 
 async fn codex_problem() -> Option<String> {
-    let program = cli::program("codex")?;
-    let out = tokio::process::Command::new(program).args(["login", "status"]).output().await.ok()?;
-    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-    text.contains("Not logged in").then(|| "Codex is installed but not signed in: run `codex login`.".to_string())
+    let status = match cli::program("codex") {
+        Some(program) => tokio::process::Command::new(program).args(["login", "status"]).output().await.ok().map(|out| String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)),
+        None => None,
+    };
+    codex_verdict(cli::program("codex").is_some(), status.as_deref())
+}
+
+/// Codex's problem from what this Mac has: not installed, installed but signed out, or none.
+/// FIX-0068: a Mac without Codex listed it as ready (the missing program ended the check early).
+fn codex_verdict(installed: bool, login_status: Option<&str>) -> Option<String> {
+    if !installed {
+        return Some("Install Codex (openai.com/codex) and sign in with your ChatGPT account.".into());
+    }
+    login_status.is_some_and(|text| text.contains("Not logged in")).then(|| "Codex is installed but not signed in: run `codex login`.".to_string())
 }
 
 /// What an engine answers when the plan guard stopped it: what happened, in the keeper's words,
@@ -150,5 +160,15 @@ pub fn stopped_by_plan(verdict: &str, steps: Vec<crate::brain::context::AgentSte
         reply: format!("I stopped. {verdict}{before}{next}"),
         steps,
         ..crate::brain::Thought::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn codex_is_ready_only_when_installed_and_signed_in() {
+        assert!(super::codex_verdict(false, None).unwrap().starts_with("Install Codex"), "FIX-0068");
+        assert!(super::codex_verdict(true, Some("Not logged in")).unwrap().contains("not signed in"));
+        assert_eq!(super::codex_verdict(true, Some("Logged in using ChatGPT")), None);
     }
 }

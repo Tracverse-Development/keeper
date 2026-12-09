@@ -92,6 +92,51 @@ pub fn clean(words: &str) -> String {
     words.trim().trim_end_matches(['.', '!', '?', ',']).trim().to_string()
 }
 
+/// Greetings a person may start with before what they ask (longest first, so "good morning" is
+/// one greeting).
+const GREETINGS: &[&str] = &["good morning", "good afternoon", "good evening", "hello", "hiya", "hey", "okay", "ok", "hi", "yo"];
+
+/// What was asked, without a greeting or the keeper's own name in front of it (FIX-0068):
+/// "Hi Nova, remind me in 10 minutes to stretch" → "remind me in 10 minutes to stretch", so
+/// speaking to a keeper by name runs the same phrasings as the words alone. A greeting with
+/// nothing after it ("Hi Nova!") is the greeting ("Hi"). The name alone is taken off only when
+/// a comma or a stop follows it ("Nova, what time is it?"), never from "Nova Scotia's weather".
+/// Anything else comes back as said.
+pub fn addressed<'a>(said: &'a str, name: &str) -> &'a str {
+    let said = said.trim();
+    let gaps: &[char] = &[' ', ',', '!', '.', ':', ';', '-'];
+    let greeting = GREETINGS.iter().find_map(|g| leading_word(said, g));
+    let after_greeting = greeting.map_or(said, |g| said[g.len()..].trim_start_matches(gaps));
+    let mut rest = after_greeting;
+    let mut named = false;
+    for word in [name.trim(), "there", "keeper"] {
+        if word.is_empty() || (word == "there" && greeting.is_none()) {
+            continue;
+        }
+        if let Some(found) = leading_word(after_greeting, word) {
+            let tail = &after_greeting[found.len()..];
+            if greeting.is_some() || tail.trim_start().starts_with([',', '!', '.', ':', ';']) {
+                rest = tail.trim_start_matches(gaps);
+                named = true;
+            }
+            break;
+        }
+    }
+    match (greeting, named, rest.is_empty()) {
+        (None, false, _) => said,
+        (Some(g), _, true) => g,
+        (None, true, true) => said,
+        _ => rest,
+    }
+}
+
+/// `word` at the start of `text`, any case, as a whole word: the matching slice of `text`.
+fn leading_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let head = text.get(..word.len())?;
+    let whole = text[word.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '\'');
+    (head.to_lowercase() == word.to_lowercase() && whole).then_some(head)
+}
+
 /// "I love my sister" → "You love your sister": what the person said about themselves, as the
 /// keeper says it back (a reminder's text, a fact it learns).
 pub fn to_second_person(text: &str) -> String {

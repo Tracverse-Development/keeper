@@ -4,6 +4,7 @@
  * and it becomes the active keeper. A keeper pack can be imported instead (`PackImport`).
  */
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { SKINS } from '../character';
 import { sentence, type RoleInfo, type Soul } from '../kernel/ipc';
@@ -40,7 +41,9 @@ export function NewKeeperDialog({ roles, souls, onClose, onCreate, onImported }:
   };
 
   useEscape(true, onClose);
-  return (
+  // On the page itself, not inside the panel that opened it: a panel's own layer would hold
+  // the sheet inside it (FIX-0068, the new keeper sheet opened squeezed into the sidebar).
+  return createPortal(
     <div className="sheet-backdrop is-open" onClick={onClose}>
       <section className="sheet glass new-keeper" role="dialog" aria-label="Add a keeper" onClick={(e) => e.stopPropagation()}>
         <h3>A new keeper</h3>
@@ -88,6 +91,8 @@ export function NewKeeperDialog({ roles, souls, onClose, onCreate, onImported }:
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
+
   );
 }

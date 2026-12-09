@@ -4,6 +4,7 @@
  * caps everything and saves it to your kit graph on the DKG.
  */
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { core, sentence, type Soul } from '../kernel/ipc';
 import { useEscape } from '../kernel/use-escape';
@@ -36,7 +37,9 @@ export function SoulEditor({ start, onClose, onSaved }: { start: Soul | null; on
   };
 
   useEscape(true, onClose);
-  return (
+  // On the page itself, not inside the panel that opened it: a panel's own layer would hold
+  // the sheet inside it (FIX-0068, the new keeper sheet opened squeezed into the sidebar).
+  return createPortal(
     <div className="sheet-backdrop is-open" onClick={onClose}>
       <section className="sheet glass soul-editor" role="dialog" aria-label="Soul" onClick={(e) => e.stopPropagation()}>
         <h3>{start ? `Edit ${start.name}` : 'A new soul'}</h3>
@@ -85,6 +88,8 @@ export function SoulEditor({ start, onClose, onSaved }: { start: Soul | null; on
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
+
   );
 }

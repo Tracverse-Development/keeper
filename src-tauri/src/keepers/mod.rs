@@ -90,7 +90,7 @@ pub async fn write_profile(client: &DkgClient, keeper: &KeeperProfile, soul: &ki
         .time(pred::AT, &time::now_iso())
         .build();
     quads.extend(AssetBuilder::new(OWNER).a(class::PERSON).time(pred::AT, &time::now_iso()).build());
-    let written = client.write_asset(place_of(keeper), "desk-profile", &quads).await?;
+    let written = client.replace_asset(place_of(keeper), "desk-profile", &quads).await?;
     // The soul the keeper was born with, in its own graph: who it is travels with what it remembers.
     let soul_quads = AssetBuilder::new(&format!("urn:umoja:desk:soul:{}", soul.id))
         .a("desk:Soul")
@@ -98,7 +98,7 @@ pub async fn write_profile(client: &DkgClient, keeper: &KeeperProfile, soul: &ki
         .text("desk:definition", &serde_json::to_string(soul).unwrap_or_default())
         .time(pred::AT, &time::now_iso())
         .build();
-    client.write_asset(place_of(keeper), "desk-soul", &soul_quads).await?;
+    client.replace_asset(place_of(keeper), "desk-soul", &soul_quads).await?;
     let sparql = "PREFIX schema: <http://schema.org/> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?name WHERE { <urn:umoja:desk:agent:assistant> a prov:SoftwareAgent ; schema:name ?name } LIMIT 5";
     let rows = client.query(place_of(keeper), sparql, Layer::Working).await?;
     let verified = rows.iter().any(|r| r.get("name").is_some_and(|n| n == &keeper.name));

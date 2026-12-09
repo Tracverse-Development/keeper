@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { core } from '../kernel/ipc';
-import { hostOf } from './browser-view.ts';
+import { COVERS_THE_PAGE, hostOf, pageIsCovered } from './browser-view.ts';
 import { PasswordRow } from './PasswordRow';
 import type { Browser } from './useBrowser';
 
@@ -18,15 +18,24 @@ export function BrowserPane({ browser }: { browser: Browser }) {
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
+    let placed = '';
     const report = () => {
       const r = el.getBoundingClientRect();
-      void core.browserPlace(r.left, r.top, r.width, r.height).catch(() => undefined);
+      const at = pageIsCovered(document.querySelectorAll(COVERS_THE_PAGE)) ? [0, 0, 0, 0] : [r.left, r.top, r.width, r.height];
+      // Only a change is sent: the observer below fires on every class change in the window.
+      if (at.join() === placed) return;
+      placed = at.join();
+      void core.browserPlace(at[0], at[1], at[2], at[3]).catch(() => undefined);
     };
     report();
     const watch = new ResizeObserver(report);
     watch.observe(el);
     window.addEventListener('resize', report);
+    // A dialog or drawer opening or closing anywhere in the window: hide or show the page.
+    const overlays = new MutationObserver(report);
+    overlays.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'role', 'aria-hidden'] });
     return () => {
+      overlays.disconnect();
       watch.disconnect();
       window.removeEventListener('resize', report);
       void core.browserPlace(0, 0, 0, 0).catch(() => undefined);

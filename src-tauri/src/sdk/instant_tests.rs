@@ -38,6 +38,11 @@ const TABLE: &[(&str, &str, Option<&str>)] = &[
     ("What's my battery?", "assistant", Some("battery")),
     ("What's my battery?", "tutor", None),
     ("what wifi am I on", "assistant", Some("wifi")),
+    // FIX-0068: everyday asks the first-run test found going to the mind.
+    ("What apps are open?", "assistant", Some("open-apps")),
+    ("list my open apps", "assistant", Some("open-apps")),
+    ("which app is best for notes?", "assistant", None),
+    ("set a timer for 5 minutes", "assistant", Some("remind")),
     ("how much space do I have", "assistant", Some("disk-space")),
     ("how's my computer?", "assistant", Some("computer-status")),
     ("system status", "companion", Some("computer-status")),
@@ -244,4 +249,29 @@ fn a_time_said_as_people_say_it() {
     assert_eq!(clock("noon"), NaiveTime::from_hms_opt(12, 0, 0));
     assert_eq!(clock("13pm"), None);
     assert_eq!(clock("25:00"), None);
+}
+
+// FIX-0068: "Hi Nova, remind me in 10 minutes to stretch" missed every phrasing.
+#[test]
+fn a_greeting_and_the_keepers_name_are_taken_off_the_front() {
+    use super::addressed;
+    for (said, asked) in [
+        ("Hi Nova, remind me in 10 minutes to stretch", "remind me in 10 minutes to stretch"),
+        ("hey nova what time is it in Tokyo", "what time is it in Tokyo"),
+        ("Hi Nova! My name is Sam.", "My name is Sam."),
+        ("Good morning Nova! What's on today?", "What's on today?"),
+        ("Nova, what's my battery?", "what's my battery?"),
+        ("Hello there, turn on dark mode", "turn on dark mode"),
+        ("ok, open Safari", "open Safari"),
+        ("Hi Nova!", "Hi"),
+        ("hello there", "hello"),
+        ("Hi", "Hi"),
+        ("Nova Scotia weather", "Nova Scotia weather"),
+        ("there is a spider on my desk", "there is a spider on my desk"),
+        ("Highlands weather", "Highlands weather"),
+        ("Nova?", "Nova?"),
+        ("what's 2 plus 2", "what's 2 plus 2"),
+    ] {
+        assert_eq!(addressed(said, "Nova"), asked, "{said}");
+    }
 }

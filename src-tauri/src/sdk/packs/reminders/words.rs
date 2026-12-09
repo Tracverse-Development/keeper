@@ -17,6 +17,8 @@ use super::super::super::instant::{self, clean, to_second_person};
 
 const IN_AFTER: &str = r"(?i)^(?:please\s+)?remind me (?:to |that |about )?(.+?) in (\d{1,4}|an?|one) ?(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*[.!]?$";
 const IN_BEFORE: &str = r"(?i)^(?:please\s+)?remind me in (\d{1,4}|an?|one) ?(seconds?|secs?|minutes?|mins?|hours?|hrs?),?\s+(?:to |that |about )?(.+?)\s*[.!]?$";
+/// "Set a timer for 5 minutes", "start a 10 minute timer", "timer for 30 seconds" (FIX-0068).
+const TIMER: &str = r"(?i)^(?:please\s+)?(?:(?:set|start)\s+(?:a|an|the|my)?\s*)?(?:timer\s+(?:for\s+)?(\d{1,4}|an?|one)\s?(seconds?|secs?|minutes?|mins?|hours?|hrs?)|(\d{1,4}|an?|one)[\s-]?(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+timer)\s*[.!]?$";
 const AT_AFTER: &str = r"(?i)^(?:please\s+)?remind me (?:to |that |about )?(.+?) at (\d{1,2})(?::(\d{2}))? ?([ap])?\.?(?:m\.?)?\s*[.!]?$";
 const AT_BEFORE: &str = r"(?i)^(?:please\s+)?remind me at (\d{1,2})(?::(\d{2}))? ?(?:([ap])\.?m\.?)?,?\s+(?:to |that |about )?(.+?)\s*[.!]?$";
 
@@ -29,7 +31,12 @@ pub fn remind_words(said: &str) -> Option<Value> {
     static IN_B: OnceLock<Regex> = OnceLock::new();
     static AT_A: OnceLock<Regex> = OnceLock::new();
     static AT_B: OnceLock<Regex> = OnceLock::new();
+    static TIMED: OnceLock<Regex> = OnceLock::new();
     let said = said.trim();
+    if let Some(c) = instant::pattern(&TIMED, TIMER).captures(said) {
+        let (amount, unit) = c.get(1).zip(c.get(2)).or(c.get(3).zip(c.get(4)))?;
+        return timer(amount.as_str(), unit.as_str());
+    }
     if let Some(c) = instant::pattern(&IN_A, IN_AFTER).captures(said) {
         return in_seconds(&c[1], &c[2], &c[3]);
     }
@@ -67,6 +74,21 @@ fn in_seconds(text: &str, amount: &str, unit: &str) -> Option<Value> {
     Some(json!({ "text": reminder_text(text)?, "inSeconds": instant::seconds_in(amount, unit)? }))
 }
 
+/// A timer is a reminder that says what it was for: "check your 5 minute timer".
+fn timer(amount: &str, unit: &str) -> Option<Value> {
+    let seconds = instant::seconds_in(amount, unit)?;
+    let count = match amount.to_lowercase().as_str() {
+        "a" | "an" | "one" => "1".to_string(),
+        digits => digits.to_string(),
+    };
+    let unit = match unit.to_lowercase().chars().next()? {
+        's' => "second",
+        'm' => "minute",
+        _ => "hour",
+    };
+    Some(json!({ "text": format!("check your {count} {unit} timer"), "inSeconds": seconds }))
+}
+
 /// A clock time with am/pm (1-12), or written as hours:minutes (0-23); "at 5" alone is unclear.
 fn at_clock(text: &str, hour: &str, minute: Option<&str>, half: Option<&str>) -> Option<Value> {
     let hour: u32 = hour.parse().ok()?;
@@ -97,6 +119,16 @@ mod tests {
         assert_eq!(remind_words("remind me at 5pm to call Maya"), Some(json!({ "text": "call Maya", "atLocal": "17:00" })));
         assert_eq!(remind_words("remind me at 12 a.m. to sleep"), Some(json!({ "text": "sleep", "atLocal": "00:00" })));
         assert_eq!(remind_words("remind me at 17:45 to stretch"), Some(json!({ "text": "stretch", "atLocal": "17:45" })));
+    }
+
+    // FIX-0068: "set a timer for 5 minutes" went to the mind.
+    #[test]
+    fn a_timer_is_a_reminder() {
+        for said in ["set a timer for 5 minutes", "Start a 5 minute timer.", "timer for 5 mins", "5-minute timer"] {
+            assert_eq!(remind_words(said), Some(json!({ "text": "check your 5 minute timer", "inSeconds": 300 })), "{said}");
+        }
+        assert_eq!(remind_words("set a timer for an hour"), Some(json!({ "text": "check your 1 hour timer", "inSeconds": 3600 })));
+        assert_eq!(remind_words("how does a timer work"), None);
     }
 
     #[test]

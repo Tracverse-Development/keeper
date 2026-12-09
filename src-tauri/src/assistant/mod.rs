@@ -184,6 +184,10 @@ async fn run_turn_with(app: &AppHandle, state: &AppState, keeper_id: &str, chat:
 /// what the keeper says about its new brain.
 pub async fn change_engine(app: &AppHandle, state: &AppState, keeper_id: &str, engine: &str, model: Option<&str>, from_turn: &str) -> Result<String> {
     let spec = crate::brain::engines::spec(engine).ok_or_else(|| DeskError::Invalid(format!("There is no engine called {engine}.")))?;
+    // Never switch to an engine this Mac does not have: the next answer would fail (FIX-0068).
+    if let Some(problem) = crate::brain::engines::detect_all().await.into_iter().find(|e| e.id == spec.id).and_then(|e| e.problem) {
+        return Err(DeskError::Invalid(format!("{} isn't ready on this Mac yet, so I'm keeping my current mind. {problem}", spec.label)));
+    }
     let keeper = state.keeper_or_active(keeper_id)?;
     let before = keeper.brain.clone();
     state.update_settings(|s| {
