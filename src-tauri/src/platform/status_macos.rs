@@ -73,6 +73,23 @@ pub async fn router_address() -> Option<String> {
     hardware_from(&arp)
 }
 
+/// This Mac's address on the network it reaches the internet through ("192.168.1.24"): the
+/// default route's interface (`route -n get default`), then `ipconfig getifaddr <it>`. Only the
+/// local address; the public one would mean asking a server outside (never done). None offline.
+pub async fn local_address() -> Option<String> {
+    let route = tool_output(Command::new("/sbin/route").args(["-n", "get", "default"]), QUICK, "").await.ok()?;
+    let interface = interface_from(&route)?;
+    let address = tool_output(Command::new("/usr/sbin/ipconfig").args(["getifaddr", &interface]), QUICK, "").await.ok()?;
+    let address = address.trim();
+    (address.parse::<std::net::Ipv4Addr>().is_ok()).then(|| address.to_string())
+}
+
+/// `route -n get default`: "  interface: en0" (a plain interface name only).
+fn interface_from(text: &str) -> Option<String> {
+    let name = text.lines().find_map(|l| l.trim().strip_prefix("interface:"))?.trim();
+    (!name.is_empty() && name.len() <= 16 && name.chars().all(|c| c.is_ascii_alphanumeric())).then(|| name.to_string())
+}
+
 /// `route -n get default`: "    gateway: 192.168.1.1" (an IPv4 gateway only).
 fn gateway_from(text: &str) -> Option<String> {
     let gateway = text.lines().find_map(|l| l.trim().strip_prefix("gateway:"))?.trim();
@@ -156,6 +173,10 @@ mod tests {
         assert_eq!(gateway_from("   route to: default\ndestination: default\n    gateway: 192.168.1.1\n  interface: en0\n").as_deref(), Some("192.168.1.1"));
         assert_eq!(gateway_from("route: writing to routing socket: not in table"), None, "offline");
         assert_eq!(gateway_from("    gateway: utun4"), None, "a VPN is not a place");
+        // FIX-0069: the address the person's "what's my IP?" reads comes from this interface.
+        assert_eq!(interface_from("   route to: default\ndestination: default\n    gateway: 192.168.1.1\n  interface: en0\n").as_deref(), Some("en0"));
+        assert_eq!(interface_from("  interface: en0; rm -rf"), None, "only a plain name reaches ipconfig");
+        assert_eq!(interface_from("route: writing to routing socket: not in table"), None);
         assert_eq!(hardware_from("? (192.168.1.1) at A4:2b:b0:1:2:3 on en0 ifscope [ethernet]").as_deref(), Some("a4:2b:b0:1:2:3"));
         assert_eq!(hardware_from("? (192.168.1.1) at (incomplete) on en0 ifscope [ethernet]"), None);
     }

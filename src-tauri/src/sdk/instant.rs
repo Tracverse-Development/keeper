@@ -103,7 +103,7 @@ const GREETINGS: &[&str] = &["good morning", "good afternoon", "good evening", "
 /// a comma or a stop follows it ("Nova, what time is it?"), never from "Nova Scotia's weather".
 /// Anything else comes back as said.
 pub fn addressed<'a>(said: &'a str, name: &str) -> &'a str {
-    let said = said.trim();
+    let said = without_lead_in(said.trim());
     let gaps: &[char] = &[' ', ',', '!', '.', ':', ';', '-'];
     let greeting = GREETINGS.iter().find_map(|g| leading_word(said, g));
     let after_greeting = greeting.map_or(said, |g| said[g.len()..].trim_start_matches(gaps));
@@ -128,6 +128,28 @@ pub fn addressed<'a>(said: &'a str, name: &str) -> &'a str {
         (None, true, true) => said,
         _ => rest,
     }
+}
+
+/// Words a person puts before a correction or a thought, that ask nothing themselves:
+/// "actually my favourite colour is blue", "oh, and remind me…" (FIX-0069: "actually …" went to
+/// the list of what Keeper can do). `(word, needs a comma after it)`: "no, …" is a lead-in, "no
+/// thanks" is an answer.
+const LEAD_INS: &[(&str, bool)] = &[("actually", false), ("um", false), ("uh", false), ("oh", true), ("well", true), ("no", true), ("sorry", true)];
+
+/// `said` without a lead-in in front of it, when something follows it.
+fn without_lead_in(said: &str) -> &str {
+    for (word, comma) in LEAD_INS {
+        let Some(found) = leading_word(said, word) else { continue };
+        let tail = &said[found.len()..];
+        if *comma && !tail.starts_with(',') {
+            continue;
+        }
+        let rest = tail.trim_start_matches([' ', ',']);
+        if !rest.is_empty() {
+            return rest;
+        }
+    }
+    said
 }
 
 /// `word` at the start of `text`, any case, as a whole word: the matching slice of `text`.

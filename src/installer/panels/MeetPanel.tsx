@@ -26,10 +26,7 @@ export function MeetPanel({ choices, onFinish, onBack }: { choices: InstallerCho
       <h2>{name} is ready to meet you.</h2>
       <ul className="summary">
         <li>
-          <span className="dot ok" /> Memory on your DKG node {choices.node?.status.version ? `(V${choices.node.status.version})` : ''}
-        </li>
-        <li>
-          <span className="dot ok" /> Private graph <span className="mono">{choices.graph?.graphId}</span>
+          <span className="dot ok" /> A private memory, kept on this Mac
         </li>
         <li>
           <span className="dot ok" /> Thinking with {MIND_WORDS[choices.brain] ?? choices.brain}

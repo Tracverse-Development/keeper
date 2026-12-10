@@ -12,5 +12,7 @@
   <string>Keeper reads your calendar on this Mac to tell you what is coming up and to add events you ask for. Your calendar is never sent anywhere.</string>
   <key>NSContactsUsageDescription</key>
   <string>Keeper looks up people in your contacts on this Mac when you ask about them. Your contacts are never sent anywhere.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Keeper changes settings on this Mac when you ask, like dark mode, and works with apps such as the Finder, Notes and Mail for you.</string>
 </dict>
 </plist>

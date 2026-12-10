@@ -21,12 +21,36 @@ pub fn due_time(input: &serde_json::Value, now: DateTime<Utc>) -> Option<DateTim
     let at = input["atLocal"].as_str()?;
     let t = NaiveTime::parse_from_str(at, "%H:%M").ok()?;
     let local_now = now.with_timezone(&Local);
-    let today = local_now.date_naive().and_time(t);
-    let mut due = Local.from_local_datetime(&today).single()?;
+    let day = match input["onDay"].as_str() {
+        None => None,
+        Some(named) => Some(day_named(named, local_now.date_naive())?),
+    };
+    let mut due = Local.from_local_datetime(&day.unwrap_or(local_now.date_naive()).and_time(t)).earliest()?;
     if due <= local_now {
-        due += Duration::days(1);
+        match input["onDay"].as_str().map(str::to_lowercase).as_deref() {
+            // A time already gone today or tomorrow is refused, never moved to another day.
+            Some("today") | Some("tomorrow") => return None,
+            // The same weekday as today, at a time gone: next week.
+            Some(_) => due += Duration::days(7),
+            None => due += Duration::days(1),
+        }
     }
-    Some(due.with_timezone(&Utc))
+    (due - local_now <= Duration::seconds(LONGEST)).then(|| due.with_timezone(&Utc))
+}
+
+/// The date of a day named in a reminder, from `today`: "today", "tomorrow" or a weekday (the
+/// next one, today included). None for anything else.
+fn day_named(named: &str, today: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
+    use chrono::Datelike;
+    let named = named.trim().to_lowercase();
+    match named.as_str() {
+        "today" => return Some(today),
+        "tomorrow" => return today.succ_opt(),
+        _ => {}
+    }
+    let weekday: chrono::Weekday = named.parse().ok()?;
+    let ahead = (7 + weekday.num_days_from_monday() - today.weekday().num_days_from_monday()) % 7;
+    Some(today + Duration::days(i64::from(ahead)))
 }
 
 /// The ways a reminder can repeat.
@@ -152,6 +176,30 @@ impl Scheduler {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    // FIX-0069: a reminder that names a day ("tomorrow at 9 am", "on Friday at 2 pm").
+    #[test]
+    fn a_named_day_is_the_next_one_with_that_name() {
+        let wednesday = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        assert_eq!(day_named("today", wednesday), Some(wednesday));
+        assert_eq!(day_named("Tomorrow", wednesday), chrono::NaiveDate::from_ymd_opt(2026, 12, 10));
+        assert_eq!(day_named("friday", wednesday), chrono::NaiveDate::from_ymd_opt(2026, 12, 11));
+        assert_eq!(day_named("monday", wednesday), chrono::NaiveDate::from_ymd_opt(2026, 12, 14));
+        assert_eq!(day_named("wednesday", wednesday), Some(wednesday), "today's own name is today");
+        assert_eq!(day_named("someday", wednesday), None);
+    }
+
+    #[test]
+    fn a_day_and_a_time_come_due_then_and_a_time_gone_is_refused() {
+        let local = |d: u32, h: u32| Local.with_ymd_and_hms(2026, 12, d, h, 0, 0).earliest().unwrap().with_timezone(&Utc);
+        let now = local(9, 10); // Wednesday, 10 am
+        assert_eq!(due_time(&json!({ "atLocal": "09:00", "onDay": "tomorrow" }), now), Some(local(10, 9)));
+        assert_eq!(due_time(&json!({ "atLocal": "14:00", "onDay": "friday" }), now), Some(local(11, 14)));
+        assert_eq!(due_time(&json!({ "atLocal": "20:00", "onDay": "today" }), now), Some(local(9, 20)));
+        assert_eq!(due_time(&json!({ "atLocal": "09:00", "onDay": "today" }), now), None, "9 am today is gone");
+        assert_eq!(due_time(&json!({ "atLocal": "09:00", "onDay": "wednesday" }), now), Some(local(16, 9)), "next Wednesday");
+        assert_eq!(due_time(&json!({ "atLocal": "09:00", "onDay": "someday" }), now), None);
+    }
 
     #[test]
     fn a_hold_delays_a_due_reminder_only_until_it_ends() {

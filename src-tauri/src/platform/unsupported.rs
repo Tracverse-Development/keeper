@@ -64,6 +64,18 @@ pub async fn wifi() -> Result<super::WiFi> {
 pub async fn router_address() -> Option<String> {
     None
 }
+pub async fn local_address() -> Option<String> {
+    None
+}
+pub async fn ask_automation() -> bool {
+    false
+}
+pub fn screen_allowed() -> bool {
+    false
+}
+pub fn ask_screen() -> bool {
+    false
+}
 pub async fn open_apps() -> Result<Vec<String>> {
     not_yet("Listing open apps")
 }

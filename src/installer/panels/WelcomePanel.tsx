@@ -1,17 +1,20 @@
-/** Step 1: what Keeper is, in three promises. */
+/**
+ * Step 1: what Keeper is, in three promises, in words a new person knows (FIX-0069: the welcome
+ * led with "knowledge graph", "Knowledge Asset" and "OriginTrail DKG node").
+ */
 import { PanelActions } from '../InstallerScreen';
 
 const PROMISES = [
-  { title: 'It remembers you', body: 'Tell it about your life and it learns. Every memory is a Knowledge Asset on your own OriginTrail DKG node.' },
-  { title: 'It stays with you', body: 'Your memory graph lives on this computer, in private working memory. Nothing is shared or published unless you say so.' },
-  { title: 'It talks with you', body: 'Speak or type. Your voice is understood on the device, and every answer can show the graph queries behind it.' },
+  { title: 'It remembers you', body: 'Tell it about your life and it learns. What it learns is kept on this Mac, in your own memory node.' },
+  { title: 'It stays with you', body: 'Your memory stays private on this computer. Nothing is shared or published unless you say so.' },
+  { title: 'It talks with you', body: 'Speak or type. Your voice is understood on this Mac, and you can always see what it remembered.' },
 ];
 
 export function WelcomePanel({ onNext }: { onNext: () => void }) {
   return (
     <>
       <p className="eyebrow">Welcome</p>
-      <h2>A personal assistant that lives in your own knowledge graph.</h2>
+      <h2>A personal assistant that remembers you, on your own Mac.</h2>
       <ul className="promises">
         {PROMISES.map((p, i) => (
           <li key={p.title} style={{ animationDelay: `${120 + i * 110}ms` }}>

@@ -80,10 +80,10 @@ fn my_name_is(said: &str, ctx: &Context) -> Option<Thought> {
         return None;
     }
     let mut t = learned(format!("Your name is {name}"), "identity");
-    t.reply = format!("Lovely to meet you, {name}. I've written your name into your memory graph.");
+    t.reply = format!("Lovely to meet you, {name}. I'll remember that.");
     if let Some(more) = statement(&rest, ctx) {
         let also: Vec<String> = more.remember.iter().map(|l| lower_first(&l.text)).collect();
-        t.reply = format!("Lovely to meet you, {name}. I've written your name into your memory graph, and that {}.", join_naturally(&also));
+        t.reply = format!("Lovely to meet you, {name}. I'll remember your name, and that {}.", join_naturally(&also));
         t.remember.extend(more.remember);
     }
     Some(t)
@@ -115,7 +115,39 @@ fn remember_that(said: &str, _: &Context) -> Option<Thought> {
 }
 
 /// Plain statements about the person: "I like…", "My favourite… is…", "I live in…", "I work at…".
-fn statement(said: &str, _: &Context) -> Option<Thought> {
+/// Two joined by "and" are two facts, each found on its own (FIX-0069: "I love gardening and my
+/// dog is called Biscuit" was one fact, so "what's my dog called?" read back the gardening too).
+fn statement(said: &str, ctx: &Context) -> Option<Thought> {
+    let parts = joined_statements(said);
+    if parts.len() > 1 {
+        let each: Option<Vec<Thought>> = parts.iter().map(|p| one_statement(p, ctx)).collect();
+        if let Some(each) = each {
+            let remember: Vec<Learned> = each.into_iter().flat_map(|t| t.remember).collect();
+            let said_back: Vec<String> = remember.iter().map(|l| lower_first(&l.text)).collect();
+            return Some(Thought { reply: format!("Got it. I'll remember that {}.", said_back.join(", and that ")), remember, ..Thought::default() });
+        }
+    }
+    one_statement(said, ctx)
+}
+
+/// "I love gardening and my dog is called Biscuit" → ["I love gardening", "my dog is called
+/// Biscuit"]: split only where "and" starts a new statement about the person ("I", "my", "I'm").
+fn joined_statements(said: &str) -> Vec<&str> {
+    let lower = said.to_lowercase();
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (at, _) in lower.match_indices(" and ") {
+        let next = &lower[at + 5..];
+        if ["i ", "my ", "i'm "].iter().any(|w| next.starts_with(w)) {
+            parts.push(said[start..at].trim_end_matches([',', ' ']));
+            start = at + 5;
+        }
+    }
+    parts.push(&said[start..]);
+    parts
+}
+
+fn one_statement(said: &str, _: &Context) -> Option<Thought> {
     static R: OnceLock<Regex> = OnceLock::new();
     let r = re(&R, r"(?i)^(?:i (?:really )?(like|love|prefer|enjoy|hate|dislike|live|work|study|was born)|my (favou?rite|birthday|wife|husband|son|daughter|sister|brother|mother|mom|mum|father|dad|friend|church|job|email|phone|address|dog|cat)|i'm (?:a|an|from|allergic))\b.{2,}");
     let caps = r.captures(said)?;
@@ -174,10 +206,10 @@ fn recall_all(said: &str, ctx: &Context) -> Option<Thought> {
     static R: OnceLock<Regex> = OnceLock::new();
     re(&R, r"(?i)(what do you (?:know|remember) about me|what have you learned|what's in (?:your|my) memory|tell me about myself)").find(said)?;
     if ctx.facts.is_empty() {
-        return Some(reply("Your memory graph is still empty. Tell me about yourself and I'll remember it on your DKG node."));
+        return Some(reply("I don't know anything about you yet. Tell me about yourself and I'll remember it."));
     }
     let list: Vec<String> = ctx.facts.iter().take(6).map(|f| lower_first(&f.text)).collect();
-    Some(reply(format!("Here's what your memory graph says: {}.", join_naturally(&list))))
+    Some(reply(format!("Here's what I know about you: {}.", join_naturally(&list))))
 }
 
 fn recall_actions(said: &str, _: &Context) -> Option<Thought> {
@@ -190,7 +222,7 @@ fn ask_name(said: &str, ctx: &Context) -> Option<Thought> {
     static R: OnceLock<Regex> = OnceLock::new();
     re(&R, r"(?i)(what(?:'s| is) my name|who am i|do you know my name)").find(said)?;
     Some(match identity(&ctx.facts, "Your name is ") {
-        Some(name) => reply(format!("You're {name}. That's in your memory graph.")),
+        Some(name) => reply(format!("You're {name}.")),
         None => reply("I don't know your name yet. Tell me, and I'll remember it."),
     })
 }
@@ -255,7 +287,7 @@ fn question_about_me(said: &str, ctx: &Context) -> Option<Thought> {
         asked.iter().any(|w| t.contains(w))
     });
     match best {
-        Some(fact) => Some(reply(format!("From your memory graph: {}.", lower_first(&fact.text)))),
+        Some(fact) => Some(reply(format!("You told me {}.", lower_first(&fact.text)))),
         // "Where do I live?" with nothing known: say so, not the list of what it can do (FIX-0068).
         None if about_the_person(&lower) => Some(reply("I don't know that yet. Tell me, and I'll remember it.")),
         None => None,

@@ -3,7 +3,7 @@
  * A checklist: the microphone and on-device speech recognition (the voice helper's own
  * prompt), the Desktop / Documents / Downloads folders the System Administration keeper works
  * in (`core.folders()` reads each one, which makes macOS ask), calendar and contacts (`PimRow`,
- * for the morning brief), and the keeper button (the
+ * for the morning brief), controlling this Mac (`ControlRow`: Automation and Screen Recording), and the keeper button (the
  * push-to-talk shortcut). Then the voice: pick one and hear it. Skippable: typing always works.
  */
 import { useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import type { InstallerChoices } from '../InstallerScreen';
 import { PanelActions } from '../InstallerScreen';
 import { foldersPermission, voicePermission } from '../steps';
 import { PermissionRow } from './PermissionRow';
+import { ControlRow } from './ControlRow';
 import { PimRow } from './PimRow';
 
 interface Props {
@@ -115,6 +116,8 @@ export function PermissionsPanel({ choices, update, onNext, onBack }: Props) {
         </PermissionRow>
 
         <PimRow name={name} onError={setError} />
+
+        <ControlRow name={name} onError={setError} />
 
         <PermissionRow icon="key" title="The keeper button" status={!shortcut ? 'waiting' : shortcut.registered ? 'allowed' : 'denied'}
           why="Hold it anywhere on your Mac to talk to your keeper, and let go when you're done.">

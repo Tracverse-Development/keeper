@@ -1,8 +1,9 @@
 //! Opening things on this computer for the person: a folder or file in the Finder (inside their
-//! home folder only), a pane of System Settings by its everyday name, a word in the Dictionary.
+//! home folder only), a pane of System Settings by its everyday name, a word in the Dictionary,
+//! the Trash (opened, never emptied).
 //! "Open Wi-Fi settings" and "define grace" run them with no mind (`open_words`).
 
-use super::open_words::{define_words, settings_words};
+use super::open_words::{define_words, settings_words, trash_words};
 use super::super::super::{input, Ability, Access, Done, Instant, MAC};
 use crate::kernel::{DeskError, Result};
 use crate::platform;
@@ -11,6 +12,7 @@ pub const ABILITIES: &[Ability] = &[
     Ability { id: "show-files", how: "{\"path\": \"~/Documents/Taxes\"} shows a folder or a file INSIDE Keeper, beside you: folders to go through, pictures, documents, videos and songs to play, text files to edit and save. Use this to show any file or folder unless the person asks for the Finder", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::No, run: |input, cx| Box::pin(async move { show_files(input, cx) }) },
     Ability { id: "show-in-finder", how: "{\"path\": \"~/Documents/Taxes\"} opens a folder in the Finder, or shows a file there, ONLY when the person asks for the Finder (inside their home folder)", access: Access::Open, platforms: MAC, modes: &["assistant"], instant: Instant::No, run: |input, _| Box::pin(async move { show_in_finder(input) }) },
     Ability { id: "open-settings", how: "{\"pane\": \"wifi\"} opens System Settings at a pane: wifi, bluetooth, network, sound, displays, battery, appearance, wallpaper, notifications, focus, privacy, keyboard, trackpad, mouse, accessibility, general, software update, storage, users, lock screen, desktop and dock, sharing, date and time, login items, time machine, printers", access: Access::Open, platforms: MAC, modes: &["assistant"], instant: Instant::Also(settings_words), run: |input, _| Box::pin(async move { open_settings(input) }) },
+    Ability { id: "open-trash", how: "{} opens the Trash in the Finder; Keeper never empties it (that deletes for good), the person does", access: Access::Open, platforms: MAC, modes: &["assistant"], instant: Instant::Also(trash_words), run: |input, _| Box::pin(async move { open_trash(input) }) },
     Ability { id: "define-word", how: "{\"word\": \"grace\"} opens a word in the Dictionary app", access: Access::Open, platforms: MAC, modes: &["assistant"], instant: Instant::Also(define_words), run: |input, _| Box::pin(async move { define_word(input) }) },
 ];
 
@@ -85,6 +87,18 @@ fn open_settings(input: &serde_json::Value) -> Result<Done> {
     let address = pane_address(pane).ok_or_else(|| DeskError::Invalid(format!("I don't know a Settings pane called {pane}. Try Wi-Fi, Sound, Displays or Privacy.")))?;
     platform::open_url(&address)?;
     Ok(Done::said(format!("Opened {pane} in System Settings.")))
+}
+
+/// Opens the Trash. Asked to empty it, Keeper opens it and leaves the emptying to the person:
+/// it deletes for good, and nothing here can put it back (FIX-0069).
+fn open_trash(input: &serde_json::Value) -> Result<Done> {
+    let trash = dirs::home_dir().ok_or_else(|| DeskError::Io("I couldn't find your home folder.".into()))?.join(".Trash");
+    platform::open_path(&trash)?;
+    Ok(Done::said(if input["empty"].as_bool() == Some(true) {
+        "I've opened your Trash. Emptying it deletes those files for good, so I leave that to you: in the Finder menu, choose Empty Trash."
+    } else {
+        "Opened your Trash in the Finder."
+    }))
 }
 
 /// A word or short phrase to look up: it starts with a letter, then letters, spaces, hyphens and

@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 use serde_json::{json, Value};
 
+use super::manage_words::{move_words, rename_words, trash_words};
 use super::super::super::{input, instant, Ability, Access, Cx, Done, Instant, MAC};
 use crate::kernel::{DeskError, Result};
 
@@ -28,21 +29,21 @@ pub const ABILITIES: &[Ability] = &[
         id: "rename-file",
         how: "{\"path\": \"~/Documents/notes.txt\", \"name\": \"Garden notes.txt\"} renames a file or folder in place (never over another)",
         access: Access::Change,
-        platforms: MAC, modes: &["assistant"], instant: Instant::No,
+        platforms: MAC, modes: &["assistant"], instant: Instant::Also(rename_words),
         run: |input, cx| Box::pin(async move { rename(input, cx) }),
     },
     Ability {
         id: "move-file",
         how: "{\"path\": \"~/Downloads/plan.pdf\", \"to\": \"~/Documents/Garden Club\"} moves a file or folder into another folder (never over another)",
         access: Access::Change,
-        platforms: MAC, modes: &["assistant"], instant: Instant::No,
+        platforms: MAC, modes: &["assistant"], instant: Instant::Also(move_words),
         run: |input, cx| Box::pin(async move { move_file(input, cx) }),
     },
     Ability {
         id: "trash-file",
         how: "{\"path\": \"~/Downloads/old.zip\"} moves a file or folder to the Trash (the person can put it back); only when they ask to delete or trash it",
         access: Access::Change,
-        platforms: MAC, modes: &["assistant"], instant: Instant::No,
+        platforms: MAC, modes: &["assistant"], instant: Instant::Also(trash_words),
         run: |input, cx| Box::pin(trash(input, cx)),
     },
 ];

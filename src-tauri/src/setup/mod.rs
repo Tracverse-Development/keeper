@@ -173,3 +173,35 @@ pub fn setup_folders() -> Vec<FolderAccess> {
         .map(|folder| FolderAccess { folder, granted: std::fs::read_dir(home.join(folder)).is_ok() })
         .collect()
 }
+
+/// Controlling this Mac, as setup shows it: `automation` is None until asked (macOS has no
+/// question-free way to read it), `screen` is read as it stands.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlAccess {
+    pub automation: Option<bool>,
+    pub screen: bool,
+    pub supported: bool,
+}
+
+#[tauri::command]
+pub fn setup_control_access() -> ControlAccess {
+    ControlAccess { automation: None, screen: platform::screen_allowed(), supported: cfg!(target_os = "macos") }
+}
+
+/// Asks for both now, during setup (FIX-0069: "turn on dark mode" waited on a question setup
+/// never asked, and "take a screenshot" failed with no question at all).
+#[tauri::command]
+pub async fn setup_allow_control() -> ControlAccess {
+    let automation = Some(platform::ask_automation().await);
+    let screen = platform::screen_allowed() || platform::ask_screen();
+    if !screen {
+        // macOS shows no question for Screen Recording from inside an app (it only adds Keeper to
+        // the list, switched off), so the page where the person turns it on is opened for them.
+        let _ = platform::open_url(SCREEN_RECORDING_PAGE);
+    }
+    ControlAccess { automation, screen, supported: cfg!(target_os = "macos") }
+}
+
+/// System Settings, Privacy & Security, Screen & System Audio Recording.
+const SCREEN_RECORDING_PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";

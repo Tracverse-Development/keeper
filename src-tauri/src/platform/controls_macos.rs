@@ -32,6 +32,34 @@ async fn applescript(script: &str, args: &[&str], failed: &str) -> Result<()> {
     tool_output(Command::new(OSASCRIPT).arg("-e").arg(script).args(args), MAY_ASK, failed).await.map(drop)
 }
 
+/// Asks to control System Events and the Finder with a harmless read each (the appearance, the
+/// startup disk's name), so macOS shows its Automation questions during setup rather than in the
+/// middle of "turn on dark mode" or "trash that folder" later (FIX-0069). True when both are allowed.
+pub async fn ask_automation() -> bool {
+    let settings = applescript("tell application \"System Events\" to get dark mode of appearance preferences", &[], "").await.is_ok();
+    let finder = applescript("tell application \"Finder\" to get name of startup disk", &[], "").await.is_ok();
+    settings && finder
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+    fn CGRequestScreenCaptureAccess() -> bool;
+}
+
+/// Whether Keeper may record the screen (for "take a screenshot"); never asks.
+pub fn screen_allowed() -> bool {
+    // SAFETY: a CoreGraphics query with no arguments, safe from any thread.
+    unsafe { CGPreflightScreenCaptureAccess() }
+}
+
+/// Asks for Screen Recording: macOS shows its question once, then points to System Settings.
+/// A grant takes effect the next time Keeper opens.
+pub fn ask_screen() -> bool {
+    // SAFETY: as above; it returns at once and macOS shows its own dialog.
+    unsafe { CGRequestScreenCaptureAccess() }
+}
+
 /// The appearance script: only `true` or `false` is ever written into it.
 fn dark_mode_script(on: bool) -> String {
     format!("tell application \"System Events\" to tell appearance preferences to set dark mode to {on}")
@@ -94,7 +122,7 @@ pub async fn screenshot() -> Result<Vec<u8>> {
     let mut nonce = [0u8; 8];
     let _ = getrandom::getrandom(&mut nonce);
     let file = std::env::temp_dir().join(format!("keeper-screen-{}.png", hex::encode(nonce)));
-    let failed = "I couldn't take a screenshot. Keeper may need Screen Recording permission (System Settings, Privacy & Security).";
+    let failed = "I couldn't take a screenshot: Keeper needs Screen Recording. In System Settings, Privacy & Security, Screen & System Audio Recording, turn on Keeper (press + and choose Keeper if it isn't listed), then open Keeper again.";
     let taken = tool_output(Command::new("/usr/sbin/screencapture").args(["-x", "-t", "png"]).arg(&file), MAY_ASK, failed).await;
     let bytes = taken.ok().and_then(|_| std::fs::read(&file).ok());
     let _ = std::fs::remove_file(&file);

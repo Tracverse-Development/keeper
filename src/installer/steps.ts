@@ -2,7 +2,7 @@
  * The installer's steps and the pure decisions behind them (tested in steps.test.ts).
  * The screen (InstallerScreen.tsx) only draws what these say.
  */
-import type { EngineId, FolderAccess, PimAccess, Scan } from '../kernel/ipc';
+import type { ControlAccess, EngineId, FolderAccess, PimAccess, Scan } from '../kernel/ipc';
 
 export const STEPS = [
   { id: 'welcome', title: 'Welcome' },
@@ -56,6 +56,12 @@ export function voicePermission(auth: { speech: string; mic: boolean } | null): 
 export function pimPermission(access: PimAccess | null): PermissionStatus {
   if (!access || access.calendar === 'notasked' || access.contacts === 'notasked') return 'waiting';
   return access.calendar === 'allowed' && access.contacts === 'allowed' ? 'allowed' : 'denied';
+}
+
+/** Controlling this Mac: allowed only when both are; waiting until Automation has been asked. */
+export function controlPermission(access: ControlAccess | null): PermissionStatus {
+  if (!access || access.automation === null) return 'waiting';
+  return access.automation && access.screen ? 'allowed' : 'denied';
 }
 
 /** The folders, from `core.folders()` (null: not asked yet). Any folder refused = not allowed. */

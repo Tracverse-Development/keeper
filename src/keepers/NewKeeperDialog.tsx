@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { SKINS } from '../character';
 import { sentence, type RoleInfo, type Soul } from '../kernel/ipc';
 import { useEscape } from '../kernel/use-escape';
+import { nameProblem } from './keeper-name';
 import { PackImport } from './PackImport';
 
 interface Props {
@@ -26,9 +27,14 @@ export function NewKeeperDialog({ roles, souls, onClose, onCreate, onImported }:
   const [soul, setSoul] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = /^[\p{L}\p{N} -]{1,24}$/u.test(name.trim());
 
   const create = async () => {
+    // The button stays pressable so an empty or odd name gets a message, not silence (FIX-0069).
+    const problem = nameProblem(name);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -47,11 +53,11 @@ export function NewKeeperDialog({ roles, souls, onClose, onCreate, onImported }:
     <div className="sheet-backdrop is-open" onClick={onClose}>
       <section className="sheet glass new-keeper" role="dialog" aria-label="Add a keeper" onClick={(e) => e.stopPropagation()}>
         <h3>A new keeper</h3>
-        <p className="muted small">Each keeper has its own memory graph on your DKG node, a body, a role (what it can do) and a soul (who it is).</p>
+        <p className="muted small">Each keeper has its own memory on this Mac, a body, a role (what it can do) and a soul (who it is).</p>
         <label className="label" htmlFor="keeper-name">
           Name (you can say "Hey {name.trim() || '…'}" to it)
         </label>
-        <input id="keeper-name" className="field" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} autoFocus autoCorrect="off" spellCheck={false} />
+        <input id="keeper-name" className="field" value={name} maxLength={24} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus autoCorrect="off" spellCheck={false} />
         <p className="eyebrow">Body</p>
         <div className="looks">
           {SKINS.map((s) => (
@@ -86,7 +92,7 @@ export function NewKeeperDialog({ roles, souls, onClose, onCreate, onImported }:
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" onClick={create} disabled={!valid || busy}>
+          <button type="button" className="btn btn-primary" onClick={create} disabled={busy}>
             {busy && <span className="spinner" />} Create keeper
           </button>
         </div>

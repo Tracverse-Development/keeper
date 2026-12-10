@@ -83,8 +83,8 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
     <aside className={`drawer glass ${open ? 'is-open' : ''}`} aria-hidden={!open}>
       <div className="drawer-head">
         <div>
-          <p className="eyebrow">Your memory graph</p>
-          <h3 className="mono selectable">{data?.graphId ?? '…'}</h3>
+          <p className="eyebrow">Your memory</p>
+          <h3 title={data?.graphId}>Kept on this Mac</h3>
         </div>
         <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close memory">
           ✕

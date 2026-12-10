@@ -180,6 +180,13 @@ export interface FolderAccess {
   granted: boolean;
 }
 
+/** Controlling this Mac (setup): Automation of System Events (null until asked) and Screen Recording. */
+export interface ControlAccess {
+  automation: boolean | null;
+  screen: boolean;
+  supported: boolean;
+}
+
 export interface ShortcutStatus {
   shortcut: string;
   registered: boolean;

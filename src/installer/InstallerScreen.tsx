@@ -72,7 +72,7 @@ export function InstallerScreen({ onDone }: { onDone: () => void }) {
         </div>
         <div className="stage-words">
           <h1>Keeper</h1>
-          <p>Your assistant. Your memory. Your own DKG node.</p>
+          <p>Your assistant. Your memory. Kept on your Mac.</p>
         </div>
         <svg className="stage-waves" viewBox="0 0 1200 160" preserveAspectRatio="none">
           <path className="wave w1" d="M0 90 C 150 60, 300 120, 450 90 S 750 60, 900 90 S 1100 120, 1200 90 L1200 160 L0 160 Z" />

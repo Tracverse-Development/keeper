@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { foldersPermission, nodeFinding, pimPermission, shortId, STEPS, suggestedMind, validName, voicePermission } from './steps.ts';
+import { controlPermission, foldersPermission, nodeFinding, pimPermission, shortId, STEPS, suggestedMind, validName, voicePermission } from './steps.ts';
 
 const scan = { node: null, silentNodes: [], ollamaModels: [], hermesInstalled: false, voiceHelper: true, computerName: 'Mac' };
 
@@ -62,4 +62,13 @@ test('the named step in the step bar never shrinks under its name', async () => 
   const css = readFileSync(new URL('./installer.css', import.meta.url), 'utf8');
   assert.match(css, /\.stepper li\.is-current \{ flex: 1 0 auto;/);
   assert.match(css, /\.stepper-label \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis;/);
+});
+
+// FIX-0069: setup asks to control the Mac, so "turn on dark mode" never waits on a question later.
+test('controlling the Mac is allowed only when both questions were answered yes', () => {
+  assert.equal(controlPermission(null), 'waiting');
+  assert.equal(controlPermission({ automation: null, screen: true, supported: true }), 'waiting');
+  assert.equal(controlPermission({ automation: true, screen: true, supported: true }), 'allowed');
+  assert.equal(controlPermission({ automation: true, screen: false, supported: true }), 'denied');
+  assert.equal(controlPermission({ automation: false, screen: true, supported: true }), 'denied');
 });

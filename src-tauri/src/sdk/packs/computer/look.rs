@@ -1,4 +1,4 @@
-//! Looking at this computer, changing nothing: the battery, Wi-Fi, free disk space, the open
+//! Looking at this computer, changing nothing: the battery, Wi-Fi, its local address, free disk space, the open
 //! apps, the time in another place, the person's Shortcuts. Each answers in a sentence and,
 //! where a table says it better, shows one. "What's my battery?", "what Wi-Fi am I on?" and "how
 //! much space do I have?" are also instant answers (their whole phrasings below); "what time is it
@@ -19,6 +19,7 @@ pub const ABILITIES: &[Ability] = &[
     Ability { id: "wifi", how: "{} says which Wi-Fi network the Mac is on and how strong the signal is", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(wifi_words), run: |_, _| Box::pin(wifi()) },
     Ability { id: "disk-space", how: "{} says how much space is free on the startup disk", access: Access::Look, platforms: ALL, modes: &["assistant"], instant: Instant::Also(disk_words), run: |_, _| Box::pin(async { disk_space() }) },
     Ability { id: "computer-status", how: "\"how's my computer\", \"system status\": the processor and memory load right now, as a chart", access: Access::Look, platforms: ALL, modes: &[], instant: Instant::Only(status_words), run: |_, _| Box::pin(async { Ok(status()) }) },
+    Ability { id: "ip-address", how: "{} says this Mac's address on its local network (never the public one)", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(address_words), run: |_, _| Box::pin(ip_address()) },
     Ability { id: "open-apps", how: "{} lists the apps open right now", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(open_apps_words), run: |_, _| Box::pin(open_apps()) },
     Ability { id: "time-in", how: "{\"place\": \"Tokyo\"} tells the time now in a city or country (or an IANA zone like Europe/Paris)", access: Access::Look, platforms: MAC, modes: &["assistant", "companion"], instant: Instant::Also(time_in_words), run: |input, _| Box::pin(time_in(input)) },
     Ability { id: "list-shortcuts", how: "{} lists the person's Shortcuts (from the Shortcuts app)", access: Access::Look, platforms: MAC, modes: &["assistant"], instant: Instant::Also(shortcuts_words), run: |_, _| Box::pin(list_shortcuts()) },
@@ -32,12 +33,20 @@ const BATTERY_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) my battery(?: 
 const WIFI_ASKS: &str = r"(?i)^(?:please\s+)?(?:what wi-?fi am i on|which wi-?fi (?:am i on|is this)|what(?:'s| is) my wi-?fi(?: signal| network)?|how(?:'s| is) my wi-?fi(?: signal)?|wi-?fi (?:signal|status))\s*[?.!]?$";
 const DISK_ASKS: &str = r"(?i)^(?:please\s+)?(?:how much (?:free )?(?:disk |storage )?space (?:do i have|is left|have i got)(?: left)?(?: on (?:my|this) (?:mac|computer|disk|drive))?|(?:free )?disk space|how full is (?:my|this) (?:disk|drive|mac|computer))\s*[?.!]?$";
 
+/// "What's my IP address?", "what is my IP", "my IP address" (FIX-0069).
+const ADDRESS_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) (?:my|this mac's|the mac's|my mac's|my local) ip(?: address)?|(?:my|show(?: me)? my|tell me my) ip(?: address)?|ip address)\s*[?.!]?$";
+
 /// "How's my computer?", "system status", "how much memory am I using".
 const STATUS_ASKS: &str = r"(?i)^(?:how(?:'s| is) my (?:computer|mac|system)|system status|how much (?:memory|ram|cpu)\b.*)\??$";
 
 fn status_words(said: &str) -> Option<serde_json::Value> {
     static R: OnceLock<Regex> = OnceLock::new();
     instant::whole(&R, STATUS_ASKS, said)
+}
+
+fn address_words(said: &str) -> Option<serde_json::Value> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    instant::whole(&R, ADDRESS_ASKS, said)
 }
 
 fn open_apps_words(said: &str) -> Option<serde_json::Value> {
@@ -117,6 +126,15 @@ fn disk_space() -> Result<Done> {
     Ok(Done::said(format!("You have {free:.0} GB free of {total:.0} GB on your startup disk.")).showing(chart))
 }
 
+/// The local address only: the public one would mean asking a server outside, which Keeper
+/// never does on its own.
+async fn ip_address() -> Result<Done> {
+    Ok(match platform::local_address().await {
+        Some(address) => Done::said(format!("Your Mac's address on this network is {address}. That's its local address; websites see your router's public one.")),
+        None => Done::said("This Mac isn't on a network right now, so it has no address."),
+    })
+}
+
 async fn open_apps() -> Result<Done> {
     let apps = platform::open_apps().await?;
     if apps.is_empty() {
@@ -159,6 +177,12 @@ mod tests {
         let asked = |said: &str| [("battery", battery_words(said)), ("wifi", wifi_words(said)), ("disk-space", disk_words(said))].into_iter().find(|(_, input)| input.is_some()).map(|(id, _)| id);
         for (said, id) in [("What's my battery?", "battery"), ("how much battery do I have left", "battery"), ("is my laptop charging?", "battery"), ("What Wi-Fi am I on?", "wifi"), ("how's my wifi signal", "wifi"), ("How much space do I have?", "disk-space"), ("how much free disk space is left on my mac?", "disk-space"), ("how full is my drive", "disk-space")] {
             assert_eq!(asked(said), Some(id), "{said}");
+        }
+        for said in ["What's my IP address?", "what is my ip", "my IP address", "IP address"] {
+            assert!(address_words(said).is_some(), "{said}");
+        }
+        for mind in ["what is an ip address", "how do I change my ip address", "hide my ip"] {
+            assert!(address_words(mind).is_none(), "{mind} goes to the mind");
         }
         for mind in ["why does my battery drain so fast?", "what is wifi", "how much space is in a cubic metre", "battery acid on the floor"] {
             assert_eq!(asked(mind), None, "{mind} goes to the mind");

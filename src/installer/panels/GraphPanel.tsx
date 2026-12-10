@@ -17,7 +17,8 @@ interface Props {
   onBack: () => void;
 }
 
-const STAGES = ['Creating your Context Graph', 'Writing your first Knowledge Asset', 'Reading it back with SPARQL'];
+// Plain words lead; the DKG terms stay in the Details list once the memory exists (FIX-0069).
+const STAGES = ['Making a private memory on this Mac', 'Writing down who your keeper is', 'Reading it back to check'];
 
 export function GraphPanel({ choices, update, onNext, onBack }: Props) {
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,7 @@ export function GraphPanel({ choices, update, onNext, onBack }: Props) {
     <>
       <p className="eyebrow">Your keeper</p>
       <h2>Name your keeper, and give it a memory.</h2>
-      <p className="lead">This is your first keeper, the System Administration keeper: it looks after this computer and its files. It remembers in its own Context Graph on your node. You can add more keepers later.</p>
+      <p className="lead">Your first keeper looks after this computer and its files. It keeps what you tell it in its own memory on this Mac. You can add more keepers later.</p>
       <label className="label" htmlFor="assistant-name">
         What should your keeper be called? It answers to this name.
       </label>
@@ -64,7 +65,7 @@ export function GraphPanel({ choices, update, onNext, onBack }: Props) {
       />
       {!graph && (
         <button type="button" className="btn btn-primary create-graph" onClick={create} disabled={busy || !validName(choices.assistantName)}>
-          {busy && <span className="spinner" />} Create my memory graph
+          {busy && <span className="spinner" />} Give it a memory
         </button>
       )}
       {stage >= 0 && (
@@ -78,20 +79,24 @@ export function GraphPanel({ choices, update, onNext, onBack }: Props) {
         </ul>
       )}
       {graph && (
-        <dl className="facts-grid reveal">
-          <dt>Graph</dt>
-          <dd className="mono selectable">{graph.graphId}</dd>
-          <dt>Asset</dt>
-          <dd className="mono selectable" title={graph.profileUal}>
-            {shortId(graph.profileUal)}
-          </dd>
-          <dt>Merkle root</dt>
-          <dd className="mono" title={graph.merkleRoot}>
-            {shortId(graph.merkleRoot, 10)}
-          </dd>
-          <dt>Read back</dt>
-          <dd>{graph.verified ? `Verified in ${graph.queryMs} ms from working memory` : 'Written, but the read-back did not match'}</dd>
-        </dl>
+        <div className="reveal">
+          <p className="ok-line">{graph.verified ? `${choices.assistantName.trim()} has a memory. It was checked and read back in ${graph.queryMs} ms.` : 'The memory was written, but reading it back did not match. Try again.'}</p>
+          <details className="graph-details">
+            <summary>Details</summary>
+            <dl className="facts-grid">
+              <dt>Context Graph</dt>
+              <dd className="mono selectable">{graph.graphId}</dd>
+              <dt>Knowledge Asset</dt>
+              <dd className="mono selectable" title={graph.profileUal}>
+                {shortId(graph.profileUal)}
+              </dd>
+              <dt>Merkle root</dt>
+              <dd className="mono" title={graph.merkleRoot}>
+                {shortId(graph.merkleRoot, 10)}
+              </dd>
+            </dl>
+          </details>
+        </div>
       )}
       {error && <p className="error-line">{error}</p>}
       <PanelActions onBack={onBack} onNext={onNext} canNext={Boolean(graph)} />

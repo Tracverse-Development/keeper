@@ -21,9 +21,9 @@ pub(super) fn compose_reply(said: &str, outcomes: &[Outcome], forgotten: &[Fact]
     }
     if asked_to_forget && said.trim().is_empty() {
         parts.push(if forgotten.is_empty() {
-            "I couldn't find that in your memory graph.".into()
+            "I couldn't find that in what you've told me.".into()
         } else {
-            format!("Done. I've retracted {} from your memory graph.", forgotten.iter().map(|f| format!("\"{}\"", f.text)).collect::<Vec<_>>().join(", "))
+            format!("Done. I've forgotten {}.", forgotten.iter().map(|f| format!("\"{}\"", f.text)).collect::<Vec<_>>().join(", "))
         });
     }
     if parts.is_empty() {
@@ -83,13 +83,13 @@ mod tests {
         let o = outcome("Opened Notes.", false);
         assert_eq!(compose_reply("", &[o.clone()], &[], false), "Opened Notes.");
         assert_eq!(compose_reply("Sure.", &[o], &[], false), "Sure. Opened Notes.");
-        assert_eq!(compose_reply("", &[], &[], true), "I couldn't find that in your memory graph.");
+        assert_eq!(compose_reply("", &[], &[], true), "I couldn't find that in what you've told me.");
     }
 
     #[test]
     fn what_an_ability_already_says_is_said_once() {
         // FIX-0039: the bench's reminder was said twice, once in the mind's words, once in the ability's.
-        let remind = outcome("I'll remind you to call the dentist tomorrow at 9:00 AM. It's in your memory graph.", false);
+        let remind = outcome("I'll remind you to call the dentist tomorrow at 9:00 AM.", false);
         assert_eq!(compose_reply("I will remind you tomorrow, Saturday at 9am, to call the dentist.", &[remind.clone()], &[], false), remind.summary);
         // The reply's other sentences stay.
         assert_eq!(compose_reply("Good luck at the dentist! I will remind you tomorrow, Saturday at 9am, to call the dentist.", &[remind.clone()], &[], false), format!("Good luck at the dentist! {}", remind.summary));

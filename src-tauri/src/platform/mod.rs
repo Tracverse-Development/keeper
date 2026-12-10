@@ -237,6 +237,12 @@ pub async fn network_fingerprint() -> Option<String> {
     Some(crate::kernel::slug::short_hash(&format!("keeper-network\u{0}{seen}"), 12))
 }
 
+/// This computer's address on its local network ("192.168.1.24"), never the public one;
+/// None when offline.
+pub async fn local_address() -> Option<String> {
+    os::local_address().await
+}
+
 /// The apps open in the Dock now (not background helpers), in the system's order.
 pub async fn open_apps() -> Result<Vec<String>> {
     os::open_apps().await
@@ -254,6 +260,20 @@ pub async fn shortcuts() -> Result<Vec<String>> {
 
 pub async fn run_shortcut(name: &str) -> Result<()> {
     os::run_shortcut(name).await
+}
+
+/// Controlling this Mac (`setup_control_access`): Automation of System Events (dark mode and
+/// the other settings) and Screen Recording (screenshots). `ask_*` makes macOS ask now.
+pub async fn ask_automation() -> bool {
+    os::ask_automation().await
+}
+
+pub fn screen_allowed() -> bool {
+    os::screen_allowed()
+}
+
+pub fn ask_screen() -> bool {
+    os::ask_screen()
 }
 
 /// Dark mode on or off (the system appearance; reversible by the same call).

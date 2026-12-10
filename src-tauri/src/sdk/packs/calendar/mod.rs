@@ -24,8 +24,17 @@ pub const ABILITIES: &[Ability] = &[Ability {
 /// phrasings; "what's on today" is the morning brief, "how was my week" the week's review).
 const AHEAD_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) on (?:for )?|what do i have (?:on |going on )?|what(?:'s| is) happening |what(?:'s| is) (?:my day|my schedule) )(tomorrow|this week|next week)\s*[?.!]?$|^(?:please\s+)?what(?:'s| is| does) my (week|next week) look(?:ing)? like\s*[?.!]?$";
 
+/// "What's on my calendar this week?", "what's in my diary tomorrow", "what's coming up?",
+/// "anything coming up next week" (FIX-0069: these went to the list of what Keeper can do). With
+/// no day named, this week.
+const CALENDAR_ASKS: &str = r"(?i)^(?:please\s+)?(?:what(?:'s| is) (?:on|in) my (?:calendar|diary|schedule|agenda)|(?:show|check)(?: me)? my (?:calendar|diary|schedule|agenda)|what(?:'s| is) coming up|(?:is there )?anything coming up|what have i got coming up)(?:\s+(?:for\s+)?(tomorrow|this week|next week))?\s*[?.!]?$";
+
 fn tomorrow_words(said: &str) -> Option<serde_json::Value> {
     static R: OnceLock<Regex> = OnceLock::new();
+    static CAL: OnceLock<Regex> = OnceLock::new();
+    if let Some(c) = instant::pattern(&CAL, CALENDAR_ASKS).captures(said.trim()) {
+        return Some(serde_json::json!({ "day": c.get(1).map_or("this week".to_string(), |d| d.as_str().to_lowercase()) }));
+    }
     let c = instant::pattern(&R, AHEAD_ASKS).captures(said.trim())?;
     let when = c.get(1).or_else(|| c.get(2))?.as_str().to_lowercase();
     Some(serde_json::json!({ "day": if when == "week" { "this week".to_string() } else { when } }))
@@ -113,6 +122,11 @@ mod tests {
         assert_eq!(super::tomorrow_words("What do I have this week?").unwrap()["day"], "this week");
         assert_eq!(super::tomorrow_words("what does my week look like").unwrap()["day"], "this week");
         assert_eq!(super::tomorrow_words("how was my week"), None, "the week's review");
+        // FIX-0069: the calendar asked for by name, and "what's coming up".
+        for (said, day) in [("what's on my calendar this week?", "this week"), ("What's on my calendar?", "this week"), ("what's in my diary tomorrow", "tomorrow"), ("what's coming up?", "this week"), ("anything coming up next week", "next week"), ("show me my calendar", "this week")] {
+            assert_eq!(super::tomorrow_words(said).unwrap()["day"], day, "{said}");
+        }
+        assert_eq!(super::tomorrow_words("what's coming up in the news"), None);
     }
 
     #[test]

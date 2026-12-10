@@ -273,6 +273,8 @@ pub fn run() {
             hotkey::talk_hide,
             hotkey::talk_shortcut_status,
             setup::setup_folders,
+            setup::setup_control_access,
+            setup::setup_allow_control,
             commands::eleven_set_key,
             commands::eleven_voices,
             phone::phone_status,

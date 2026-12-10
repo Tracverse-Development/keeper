@@ -10,7 +10,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { Chat, ChatFound } from './ipc-chats';
 import type { DraftSaved, DraftView } from './ipc-drafts';
 import type { FileListing, FilePreview } from './ipc-files';
-import type { ActionDone, Answer, PimAccess, PinnedScene, ElevenVoice, EngineId, EngineStatus, FolderAccess, FoundNode, GraphReady, Imported, KeeperChange, KeeperList, KeeperSaved, KitCatalog, Overview, PhoneStatus, QuestionInfo, Scan, Settings, SettingsChange, ShortcutStatus, Soul, Fact, SystemLoad, Turn, TurnResult, UpdateStatus, VoiceEngine } from './ipc-types';
+import type { ActionDone, Answer, ControlAccess, PimAccess, PinnedScene, ElevenVoice, EngineId, EngineStatus, FolderAccess, FoundNode, GraphReady, Imported, KeeperChange, KeeperList, KeeperSaved, KitCatalog, Overview, PhoneStatus, QuestionInfo, Scan, Settings, SettingsChange, ShortcutStatus, Soul, Fact, SystemLoad, Turn, TurnResult, UpdateStatus, VoiceEngine } from './ipc-types';
 import type { FeelingsInfo, FocusSession, HealthCheck, PackTrust, PhotoSaved, SeasonNow, PersonalKind, PersonalPicture, RoleInfo, StudioInfo, SystemLive, Touch, TouchReply } from './ipc-studio';
 import type { ChangeEntry, Spending } from './ipc-usage';
 import type { GiveMode, NewWardrobeItem, Wardrobe } from './ipc-wardrobe';
@@ -107,6 +107,8 @@ export const core = {
   catalog: () => invoke<QuestionInfo[]>('catalog_list'),
   ask: (question: string, args: Record<string, string>, keeper?: string) => invoke<Answer>('catalog_run', { keeper, question, args }),
   folders: () => invoke<FolderAccess[]>('setup_folders'),
+  controlAccess: () => invoke<ControlAccess>('setup_control_access'),
+  allowControl: () => invoke<ControlAccess>('setup_allow_control'),
   talkHide: () => invoke<void>('talk_hide'),
   shortcutStatus: () => invoke<ShortcutStatus>('talk_shortcut_status'),
   engines: () => invoke<EngineStatus[]>('engines_list'),

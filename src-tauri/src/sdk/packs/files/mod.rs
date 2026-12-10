@@ -15,6 +15,7 @@
 pub mod downloaded;
 pub mod find;
 pub mod manage;
+mod manage_words;
 
 use super::super::drafts::{self, Drafts};
 use super::super::{input, Ability, Access, Done, Instant, ALL};

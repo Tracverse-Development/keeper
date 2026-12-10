@@ -22,6 +22,20 @@ fn learns_preferences_and_answers_from_them() {
     assert!(a.reply.contains("sorrel"), "{}", a.reply);
 }
 
+// FIX-0069: two statements joined by "and" are two facts.
+#[test]
+fn two_statements_are_two_facts() {
+    let t = think(&ctx("I love gardening and my dog is called Biscuit", vec![]));
+    let texts: Vec<&str> = t.remember.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(texts, ["You love gardening", "Your dog is called Biscuit"]);
+    assert_eq!((t.remember[0].category.as_str(), t.remember[1].category.as_str()), ("preference", "person"));
+    assert_eq!(t.reply, "Got it. I'll remember that you love gardening, and that your dog is called Biscuit.");
+    let one = think(&ctx("I love fish and chips", vec![]));
+    assert_eq!(one.remember.len(), 1, "\"and\" inside one statement stays one fact");
+    let correction = think(&ctx("actually my favourite colour is blue", vec![]));
+    assert_eq!(correction.remember[0].text, "Your favourite colour is blue");
+}
+
 #[test]
 fn memory_questions_and_forgetting_become_requests() {
     let q = think(&ctx("what did you do today?", vec![]));

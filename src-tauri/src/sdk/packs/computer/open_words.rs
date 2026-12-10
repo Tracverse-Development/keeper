@@ -2,6 +2,7 @@
 //! the `open` abilities):
 //!
 //! - `open-settings`  "open Wi-Fi settings", "open the Bluetooth settings": a pane it knows
+//! - `open-trash`     "empty the trash" (opened, the person empties it), "open my trash"
 //! - `define-word`    "define grace", "what does serendipity mean": ONE word, never "it" or "that"
 
 use std::sync::OnceLock;
@@ -24,6 +25,15 @@ pub fn settings_words(said: &str) -> Option<Value> {
     let c = instant::pattern(&R, SETTINGS).captures(said.trim())?;
     let pane = instant::clean(&c[1]);
     pane_address(&pane).is_some().then(|| json!({ "pane": pane }))
+}
+
+const TRASH: &str = r"(?i)^(?:please\s+)?(?:(empty|clear(?:\s+out)?)|open|show(?:\s+me)?)\s+(?:the\s+|my\s+)?(?:trash|bin|recycle bin)(?:\s+can)?\s*[.!]?$";
+
+/// `{"empty": true}` for "empty the trash", `{"empty": false}` for "open my trash".
+pub fn trash_words(said: &str) -> Option<Value> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let c = instant::pattern(&R, TRASH).captures(said.trim())?;
+    Some(json!({ "empty": c.get(1).is_some() }))
 }
 
 /// `{"word"}` for "define grace".
@@ -49,6 +59,18 @@ mod tests {
         assert_eq!(define_words("What does serendipity mean?"), Some(json!({ "word": "serendipity" })));
         for mind in ["what does it mean", "what does that mean?", "define the problem for me", "what does my horoscope mean"] {
             assert_eq!(define_words(mind), None, "{mind}");
+        }
+    }
+
+    #[test]
+    fn the_trash_is_opened_and_never_emptied_here() {
+        // FIX-0069: "empty the trash" fell to the list of what Keeper can do.
+        for said in ["empty the trash", "Empty my trash.", "clear out the bin", "please empty the trash can"] {
+            assert_eq!(trash_words(said), Some(json!({ "empty": true })), "{said}");
+        }
+        assert_eq!(trash_words("open my trash"), Some(json!({ "empty": false })));
+        for mind in ["take out the trash", "what is in the trash", "empty the dishwasher", "trash talk"] {
+            assert_eq!(trash_words(mind), None, "{mind}");
         }
     }
 }

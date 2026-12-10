@@ -4,9 +4,12 @@
 //! - "remind me to stretch in 10 minutes", "remind me in an hour to call Maya"
 //! - "remind me to pray at 5:30 pm", "remind me at 5pm to call Maya", "remind me at 17:30 to …"
 //!
+//! - with a day and a clock time (FIX-0069): "remind me to call the dentist tomorrow at 9am",
+//!   "remind me on Friday at 2 pm to pay rent", "remind me every Monday at 9 am to pray"
+//!
 //! Conservative: a clock time needs am/pm or hours:minutes ("at 5" could be morning or evening,
-//! so the mind asks), and a reminder that names a day ("tomorrow", "every Monday") goes to the
-//! mind, which knows repeats and dates. "Remind me again in 5 minutes" is `snooze`.
+//! so the mind asks), and a day needs a clock time ("tomorrow morning" goes to the mind).
+//! "Remind me again in 5 minutes" is `snooze`.
 
 use std::sync::OnceLock;
 
@@ -25,12 +28,54 @@ const AT_BEFORE: &str = r"(?i)^(?:please\s+)?remind me at (\d{1,2})(?::(\d{2}))?
 /// Words that tie a reminder to a day or a repeat: those are for the mind.
 const DAY_WORDS: &[&str] = &["tomorrow", "tonight", "today", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "next", "every", "daily", "weekly", "weekdays", "morning", "afternoon", "evening"];
 
-/// The `remind` input these words ask for (`{"text", "inSeconds"}` or `{"text", "atLocal"}`).
+/// One day named in a reminder: "tomorrow", "on Friday", "every Monday", "every day", "every
+/// weekday". Taken out of the sentence so the clock-time patterns read the rest.
+const DAY_PART: &str = r"(?i)(?:^|\s+|,\s*)(?:(?:on\s+)?(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|every\s+(day|weekday|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b";
+
+/// The `remind` input these words ask for (`{"text", "inSeconds"}` or `{"text", "atLocal"}`,
+/// with `"onDay"` and `"repeat"` when a day was named).
 pub fn remind_words(said: &str) -> Option<Value> {
-    static IN_A: OnceLock<Regex> = OnceLock::new();
-    static IN_B: OnceLock<Regex> = OnceLock::new();
+    static DAY: OnceLock<Regex> = OnceLock::new();
+    let day = instant::pattern(&DAY, DAY_PART);
+    let mut days = day.captures_iter(said);
+    if let Some(c) = days.next() {
+        // One day only, and only with a clock time ("tomorrow at 9 am", never "in 10 minutes").
+        if days.next().is_some() {
+            return None;
+        }
+        let rest = format!("{}{}", &said[..c.get(0)?.start()], &said[c.get(0)?.end()..]);
+        let mut input = clock_words(&rest)?;
+        match (c.get(1), c.get(2).map(|r| r.as_str().to_lowercase())) {
+            (Some(on), _) => input["onDay"] = json!(match on.as_str().to_lowercase().as_str() { "tonight" => "today".to_string(), d => d.to_string() }),
+            (None, Some(every)) if every == "day" => input["repeat"] = json!("daily"),
+            (None, Some(every)) if every == "weekday" => input["repeat"] = json!("weekdays"),
+            (None, Some(every)) => {
+                input["onDay"] = json!(every);
+                input["repeat"] = json!("weekly");
+            }
+            _ => return None,
+        }
+        return Some(input);
+    }
+    plain_words(said)
+}
+
+/// A clock-time reminder only ("remind me to X at 5 pm" / "remind me at 5 pm to X").
+fn clock_words(said: &str) -> Option<Value> {
     static AT_A: OnceLock<Regex> = OnceLock::new();
     static AT_B: OnceLock<Regex> = OnceLock::new();
+    let said = said.trim();
+    if let Some(c) = instant::pattern(&AT_A, AT_AFTER).captures(said) {
+        return at_clock(&c[1], &c[2], c.get(3).map(|m| m.as_str()), c.get(4).map(|m| m.as_str()));
+    }
+    let c = instant::pattern(&AT_B, AT_BEFORE).captures(said)?;
+    at_clock(&c[4], &c[1], c.get(2).map(|m| m.as_str()), c.get(3).map(|m| m.as_str()))
+}
+
+/// A reminder with no day named: a timer, "in 10 minutes", or a clock time.
+fn plain_words(said: &str) -> Option<Value> {
+    static IN_A: OnceLock<Regex> = OnceLock::new();
+    static IN_B: OnceLock<Regex> = OnceLock::new();
     static TIMED: OnceLock<Regex> = OnceLock::new();
     let said = said.trim();
     if let Some(c) = instant::pattern(&TIMED, TIMER).captures(said) {
@@ -43,11 +88,7 @@ pub fn remind_words(said: &str) -> Option<Value> {
     if let Some(c) = instant::pattern(&IN_B, IN_BEFORE).captures(said) {
         return in_seconds(&c[3], &c[1], &c[2]);
     }
-    if let Some(c) = instant::pattern(&AT_A, AT_AFTER).captures(said) {
-        return at_clock(&c[1], &c[2], c.get(3).map(|m| m.as_str()), c.get(4).map(|m| m.as_str()));
-    }
-    let c = instant::pattern(&AT_B, AT_BEFORE).captures(said)?;
-    at_clock(&c[4], &c[1], c.get(2).map(|m| m.as_str()), c.get(3).map(|m| m.as_str()))
+    clock_words(said)
 }
 
 /// The reminder's words as the keeper says them back ("call my mum" → "call your mum"), or None
@@ -133,8 +174,21 @@ mod tests {
 
     #[test]
     fn unclear_times_and_days_go_to_the_mind() {
-        for mind in ["remind me to call Maya at 5", "remind me at 5 to call Maya", "remind me to call Maya tomorrow at 5 pm", "remind me every Monday at 9 am to pray", "remind me again in 5 minutes", "remind me to call Maya", "remind me at 13 pm to eat", "remind me at 5:75 pm to eat"] {
+        for mind in ["remind me to call Maya at 5", "remind me at 5 to call Maya", "remind me to call Maya tomorrow", "remind me tomorrow morning to pray", "remind me to call Maya tomorrow in 10 minutes", "remind me on Monday to call Maya on Friday at 5 pm", "remind me again in 5 minutes", "remind me to call Maya", "remind me at 13 pm to eat", "remind me at 5:75 pm to eat"] {
             assert_eq!(remind_words(mind), None, "{mind}");
         }
+    }
+
+    // FIX-0069: "remind me to call the dentist tomorrow at 9am" went to the mind, which (the
+    // built-in one) could only ask "when?".
+    #[test]
+    fn a_day_and_a_clock_time_set_a_reminder() {
+        assert_eq!(remind_words("remind me to call the dentist tomorrow at 9am"), Some(json!({ "text": "call the dentist", "atLocal": "09:00", "onDay": "tomorrow" })));
+        assert_eq!(remind_words("Remind me tomorrow at 9 am to call the dentist."), Some(json!({ "text": "call the dentist", "atLocal": "09:00", "onDay": "tomorrow" })));
+        assert_eq!(remind_words("remind me on Friday at 2pm to pay the rent"), Some(json!({ "text": "pay the rent", "atLocal": "14:00", "onDay": "friday" })));
+        assert_eq!(remind_words("remind me to take the bins out tonight at 8 pm"), Some(json!({ "text": "take the bins out", "atLocal": "20:00", "onDay": "today" })));
+        assert_eq!(remind_words("remind me every Monday at 9 am to pray"), Some(json!({ "text": "pray", "atLocal": "09:00", "onDay": "monday", "repeat": "weekly" })));
+        assert_eq!(remind_words("remind me every day at 7:30 am to stretch"), Some(json!({ "text": "stretch", "atLocal": "07:30", "repeat": "daily" })));
+        assert_eq!(remind_words("remind me every weekday at 8am to check the post"), Some(json!({ "text": "check the post", "atLocal": "08:00", "repeat": "weekdays" })));
     }
 }

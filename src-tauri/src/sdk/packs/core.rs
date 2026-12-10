@@ -192,7 +192,7 @@ async fn what_you_know(cx: &Cx<'_>) -> Result<Done> {
         return Ok(Done::said("I don't know anything about you yet. Tell me about yourself."));
     }
     let known = rows(&facts.iter().collect::<Vec<_>>());
-    let said = format!("Here's what your memory graph holds about you: {} thing{}. Forget or pin any of them.", known.len(), if known.len() == 1 { "" } else { "s" });
+    let said = format!("Here's what I know about you: {} thing{}. Forget or pin any of them.", known.len(), if known.len() == 1 { "" } else { "s" });
     Ok(Done::said(said).showing(Panel::Facts { id: "facts".into(), title: "What I know about you".into(), facts: known }))
 }
 
@@ -211,7 +211,7 @@ async fn ask_memory(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
         .collect();
     let (rows, trace) = cx.memory.ask(id, &args).await?;
     if rows.is_empty() {
-        return Ok(Done::answer(format!("{}: nothing in your memory graph yet.", trace.label)));
+        return Ok(Done::answer(format!("{}: nothing in your memory yet.", trace.label)));
     }
     let lines: Vec<String> = rows
         .iter()

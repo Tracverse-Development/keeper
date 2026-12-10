@@ -4,6 +4,7 @@
 //! "Remind me in 10 minutes to stretch" sets one with no mind (`words`).
 
 pub mod actions;
+mod cancel;
 pub mod clock;
 pub mod words;
 
@@ -21,7 +22,7 @@ use crate::memory::Reminder;
 pub const ABILITIES: &[Ability] = &[
     Ability {
         id: "remind",
-        how: "{\"text\": \"call Maya\", \"inSeconds\": 600} or {\"text\": \"pray\", \"atLocal\": \"17:30\"} speaks a reminder later; add \"repeat\": \"daily\", \"weekdays\" or \"weekly\" (with atLocal) for one that comes back",
+        how: "{\"text\": \"call Maya\", \"inSeconds\": 600} or {\"text\": \"pray\", \"atLocal\": \"17:30\"} speaks a reminder later; add \"onDay\": \"tomorrow\" (or \"today\", or a weekday such as \"friday\") with atLocal for another day, and \"repeat\": \"daily\", \"weekdays\" or \"weekly\" (with atLocal; weekly with onDay) for one that comes back",
         access: Access::Memory,
         platforms: ALL, modes: &["assistant", "tutor", "companion"], instant: Instant::Also(words::remind_words),
         run: |input, cx| Box::pin(remind(input, cx)),
@@ -45,6 +46,13 @@ pub const ABILITIES: &[Ability] = &[
             }
             Ok(Done::said(actions::snooze(&state, input["minutes"].as_i64()).await?))
         }),
+    },
+    Ability {
+        id: "cancel-reminder",
+        how: "\"cancel the tomatoes reminder\", \"delete my reminder to call Maya\": a reminder ahead, found by its words, is deleted",
+        access: Access::Memory,
+        platforms: ALL, modes: &[], instant: Instant::Only(cancel::cancel_words),
+        run: |input, cx| Box::pin(cancel::cancel(input, cx)),
     },
     Ability {
         id: "move-reminder",
@@ -81,7 +89,10 @@ const ALSO_SHOWN: usize = 4;
 async fn remind(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     let text = input::text(input, "text")?;
     let now = time::now();
-    let due = clock::due_time(input, now).ok_or_else(|| DeskError::Invalid("I need to know when: in some minutes, or a time like 5:30 pm.".into()))?;
+    let due = clock::due_time(input, now).ok_or_else(|| {
+        let gone = input["onDay"].is_string() && input["atLocal"].is_string();
+        DeskError::Invalid(if gone { "That time has already gone. Pick a later time, or another day.".into() } else { "I need to know when: in some minutes, or a time like 5:30 pm.".into() })
+    })?;
     let repeat = clock::repeat_of(input).map_err(DeskError::Invalid)?;
     let ahead = upcoming(cx).await;
     // Asked twice (a repeated request, a retried turn): one reminder, not two.
@@ -98,7 +109,8 @@ async fn remind(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
         "" => agenda::when_words(due, now),
         again => format!("{}, and{again} after that", agenda::when_words(due, now)),
     };
-    let saved = if receipt.queued { "It's saved here and will reach your memory node when it's back." } else { "It's in your memory graph." };
+    // Plain words in the chat (FIX-0069): where it is kept is in the Memory drawer, not the reply.
+    let saved = if receipt.queued { " It's saved here and will reach your memory node when it's back." } else { "" };
     // The new reminder first, then the next few already set (the panel's Delete works on each),
     // labelled as one list so their days read the same way.
     let mut shown = vec![reminder.clone()];
@@ -108,7 +120,7 @@ async fn remind(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     if let Some(row) = rows.first_mut() {
         row.detail = Some(row.detail.take().map_or("Just set".into(), |d| format!("Just set. {d}")));
     }
-    Ok(Done::said(format!("I'll remind you to {text} {when}. {saved}")).showing(agenda::panel("agenda-reminders", "Reminders", rows)))
+    Ok(Done::said(format!("I'll remind you to {text} {when}.{saved}")).showing(agenda::panel("agenda-reminders", "Reminders", rows)))
 }
 
 /// The same reminder as one already set: the same words (any case and spacing), due within the

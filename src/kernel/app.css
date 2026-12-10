@@ -85,6 +85,8 @@ input, textarea, select, button { font: inherit; color: inherit; }
 /* Shared by the installer and settings: section labels, choice cards, inline links, status words. */
 .eyebrow { margin: 0; text-transform: uppercase; letter-spacing: 0.16em; font-size: var(--text-xs); font-weight: 650; color: var(--gold-400); }
 .error-line { margin: 0; color: var(--danger); font-size: var(--text-base); line-height: 1.5; }
+.ok-line { margin: 0; color: var(--ok); font-size: var(--text-base); line-height: 1.5; }
+.graph-details summary { cursor: pointer; color: var(--text-muted); padding-block: var(--space-2); }
 .minds { display: flex; flex-direction: column; gap: var(--space-3); }
 .mind { text-align: left; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-radius: var(--radius); cursor: pointer;
   background: var(--surface); border: 1px solid var(--border); transition: border-color 220ms var(--ease), background 220ms var(--ease), transform 160ms var(--ease); }

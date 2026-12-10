@@ -8,6 +8,37 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.22.2] - 2026-12-09
+
+A second test round on a fresh Mac: setup asks for everything up front, plain words everywhere,
+and more that works without an AI mind.
+
+### Added
+- **"Remind me to call the dentist tomorrow at 9am"**: reminders on a day (today, tonight,
+  tomorrow, a weekday) and repeating ones ("every Monday at 9 am", "every weekday at 7").
+- **"Cancel the rent reminder"** cancels the reminder whose words match; if several match, it
+  lists them and touches none.
+- **"What's on my calendar this week?"**, "what's coming up?" and "show me my calendar".
+- **"What's my IP address?"** (the address on your own network; Keeper never asks a server).
+- **"Empty the trash"** opens the Trash. Keeper never empties it for you.
+- **Rename, move and trash a file by name**: "rename brochure-draft.txt in Downloads to
+  brochure.txt", "move old-list.txt from my Desktop to Documents", "trash the Old stuff folder on
+  my Desktop".
+
+### Changed
+- **Setup asks to control this Mac** (settings and the Finder) up front, so "turn on dark mode" and
+  "trash that folder" don't stop on a macOS question later. For screenshots it opens the right
+  page of System Settings and says what to switch on.
+- **Plain words**: setup, the top bar and the Memory drawer talk about "your memory, kept on this
+  Mac". The technical details are behind "Details".
+- **"Actually my favourite colour is blue"** and "I live in Hartford and I work at the library"
+  are understood (the second is remembered as two things).
+
+### Fixed
+- Pressing "Create keeper" with no name, or a name it can't use, now says why.
+
+FIX-0069.
+
 ## [0.22.1] - 2026-12-09
 
 Fixes from a first-run test on a fresh Mac: the things a new person hits in their first hour.

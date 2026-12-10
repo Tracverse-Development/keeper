@@ -180,7 +180,9 @@ const TABLE: &[(&str, &str, Option<&str>)] = &[
     ("how do I take a screenshot", "system", None),
     ("open notes.txt", "system", None),
     ("start over", "system", None),
-    ("remind me to call Maya tomorrow at 5 pm", "system", None),
+    // FIX-0069: a day with a clock time is set with no mind; a day alone still asks the mind.
+    ("remind me to call Maya tomorrow at 5 pm", "system", Some("remind")),
+    ("remind me to call Maya tomorrow", "system", None),
     ("make a video about my dog", "system", None),
 ];
 
@@ -271,6 +273,14 @@ fn a_greeting_and_the_keepers_name_are_taken_off_the_front() {
         ("Highlands weather", "Highlands weather"),
         ("Nova?", "Nova?"),
         ("what's 2 plus 2", "what's 2 plus 2"),
+        // FIX-0069: a correction's lead-in asks nothing.
+        ("actually my favourite colour is blue", "my favourite colour is blue"),
+        ("Actually, Nova, remind me at 5 pm to call Maya", "remind me at 5 pm to call Maya"),
+        ("oh, and set a timer for 5 minutes", "and set a timer for 5 minutes"),
+        ("no, my dog is called Biscuit", "my dog is called Biscuit"),
+        ("no thanks", "no thanks"),
+        ("well done", "well done"),
+        ("actually", "actually"),
     ] {
         assert_eq!(addressed(said, "Nova"), asked, "{said}");
     }
