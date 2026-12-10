@@ -11,6 +11,7 @@ import { core, sentence, type Imported, type KeeperChange, type KeeperProfile, t
 import { ShareSection } from '../keepers/ShareSection';
 import { BackupSection } from './BackupSection';
 import { ChildSection } from './ChildSection';
+import { ConnectionsSection } from './ConnectionsSection';
 import { HealthSection } from './HealthSection';
 import { ReadingSection } from './ReadingSection';
 import { RemindersSection } from './RemindersSection';
@@ -96,7 +97,7 @@ export function SettingsSheet({ open, settings, keeper, kit, onKitChanged, onOpe
         {see.has('name') && <KeeperNameField key={keeper.id} name={keeper.name} onSave={(name) => onKeeperChange({ name })} />}
         {see.has('name') && (
           <p className="muted small">
-            Memory graph <span className="mono selectable">{keeper.graphId}</span>: what it has experienced.
+            <span title={keeper.graphId}>{keeper.name}'s memory is kept on this Mac: what it has experienced.</span>
           </p>
         )}
 
@@ -147,6 +148,9 @@ export function SettingsSheet({ open, settings, keeper, kit, onKitChanged, onOpe
             </span>
           </label>
         )}
+
+        {see.has('connections') && <p className="eyebrow">Connections</p>}
+        {see.has('connections') && open && <ConnectionsSection titleOf={(id) => kit?.roles.find((r) => r.id === id)?.title ?? id} onSaved={onSaved} />}
 
         {see.has('reading') && <p className="eyebrow">Reading</p>}
         {see.has('reading') && <ReadingSection />}

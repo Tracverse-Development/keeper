@@ -7,6 +7,7 @@ mod backup;
 mod browser;
 mod brain;
 mod commands;
+mod connectors;
 mod dkg;
 mod explorer;
 mod feelings;
@@ -71,6 +72,11 @@ pub fn run() {
             app.manage(state);
 
             updater::spawn_auto(app.handle().clone());
+            // With a connector switched on, learn which other services the Claude account has, so
+            // a turn can hide them (`connectors`); nothing is checked for anyone who hasn't.
+            if !app.state::<AppState>().settings().connectors.is_empty() {
+                tauri::async_runtime::spawn(async { connectors::check_now().await });
+            }
             // What keepers check on their own (a heads-up before a calendar event): `sdk::watch`.
             sdk::watch::start(app.handle());
 
@@ -192,6 +198,8 @@ pub fn run() {
             brain::engines::setup::engine_setup,
             brain::engines::setup::engine_sign_in,
             pim::commands::pim_access,
+            connectors::commands::connectors_status,
+            connectors::commands::connectors_set,
             memory::pinned_scenes::scenes_pinned,
             memory::pinned_scenes::scene_pin,
             memory::pinned_scenes::scene_unpin,

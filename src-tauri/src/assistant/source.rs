@@ -170,6 +170,10 @@ async fn instant(app: &tauri::AppHandle, state: &AppState, memory: &Memory, keep
     // "Hi Nova, remind me in 10 minutes to stretch": the ask without the greeting (FIX-0068).
     let said = crate::sdk::instant::addressed(said, &keeper.name);
     let asks = super::understand::asked(said, &crate::keepers::kit::roles::get(&keeper.role), &keeper.id)?;
+    // "What's on my calendar?" goes to the mind when it reads the person's Google Calendar.
+    if asks.iter().any(|(ability, _)| crate::connectors::steps_aside(&keeper.role, &keeper.brain, ability.id)) {
+        return None;
+    }
     let cx = Cx { app, memory, reminders: &state.reminders, keeper: &keeper.id, at_the_mac };
     let mut thought = Thought::default();
     let mut replies = Vec::new();

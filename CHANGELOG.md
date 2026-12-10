@@ -8,6 +8,22 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.23.0] - 2026-12-10
+
+Keeper starts using the services you've connected to your own Claude account.
+
+### Added
+- **Connections** (Settings, This keeper): the services connected to your Claude account at
+  claude.ai, and a switch for each one Keeper can use. Keeper reaches them through Claude Code
+  with your own sign-in; it never sees or keeps your passwords or your Claude login.
+- **Your Google Calendar in Assistant mode.** With it switched on and Claude Code as the brain,
+  "what's on my calendar this week?" is read from Google Calendar and shown as an agenda, each
+  event with an Open that takes you to it in your browser. Keeper can only read the calendar:
+  adding, moving and deleting events are refused by Claude Code's own permissions.
+
+### Changed
+- Settings says your keeper's memory is kept on this Mac, instead of showing the memory's id.
+
 ## [0.22.2] - 2026-12-09
 
 A second test round on a fresh Mac: setup asks for everything up front, plain words everywhere,

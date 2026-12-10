@@ -27,6 +27,7 @@ impl AppState {
     pub fn new(settings: Settings, reminders: Scheduler) -> AppState {
         let voice = Voice::new();
         voice.set_wake_required(settings.wake_word);
+        crate::connectors::remember(&settings.connectors);
         let state = AppState { settings: Mutex::new(settings), voice, reminders, phone: PhoneLink::default(), plans: Default::default(), souls: Mutex::new(Vec::new()) };
         state.refresh_voice_names();
         state
@@ -40,6 +41,7 @@ impl AppState {
         let mut s = self.settings.lock().map_err(|_| DeskError::Io("settings are busy".into()))?;
         change(&mut s);
         s.save()?;
+        crate::connectors::remember(&s.connectors);
         Ok(s.clone())
     }
 

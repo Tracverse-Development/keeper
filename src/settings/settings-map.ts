@@ -13,7 +13,7 @@ export const GROUPS: readonly { id: GroupId; title: string }[] = [
   { id: 'mac', title: 'This Mac' },
 ];
 
-export type SectionId = 'health' | 'name' | 'soul' | 'role' | 'body' | 'studio' | 'brain' | 'reading' | 'showing' | 'reminders' | 'spending' | 'voice' | 'button' | 'phone' | 'share' | 'backup' | 'child' | 'updates' | 'remove';
+export type SectionId = 'health' | 'name' | 'soul' | 'role' | 'body' | 'studio' | 'brain' | 'connections' | 'reading' | 'showing' | 'reminders' | 'spending' | 'voice' | 'button' | 'phone' | 'share' | 'backup' | 'child' | 'updates' | 'remove';
 
 export const SECTIONS: readonly { id: SectionId; group: GroupId; title: string; words: string }[] = [
   { id: 'health', group: 'health', title: 'Is everything working?', words: 'health check problem error memory node not working fix status' },
@@ -23,6 +23,7 @@ export const SECTIONS: readonly { id: SectionId; group: GroupId; title: string; 
   { id: 'body', group: 'keeper', title: 'Body', words: 'robot puppy species skin character' },
   { id: 'studio', group: 'keeper', title: 'Look, inventory and mods', words: 'studio outfit wardrobe colour color clothes marketplace level' },
   { id: 'brain', group: 'keeper', title: 'Brain', words: 'mind engine model claude codex gemini ollama local act computer plan approve permission' },
+  { id: 'connections', group: 'keeper', title: 'Connections', words: 'connect connector connectors services claude account google calendar gmail drive canva notion slack' },
   { id: 'reading', group: 'how', title: 'Reading', words: 'text size font bigger larger small accessibility motion eyes' },
   { id: 'showing', group: 'how', title: 'Showing things', words: 'visual panels stage text prepare scenes quick replies helper model speed' },
   { id: 'reminders', group: 'how', title: 'Briefs, reminders and calendar', words: 'reminder heads up calendar event notification warn before minutes meeting brief morning evening schedule leave travel battery download' },

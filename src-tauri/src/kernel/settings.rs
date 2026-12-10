@@ -233,6 +233,10 @@ pub struct Settings {
     /// The kit (souls, modes, wardrobe) lives in the `kit` sub-graph of the home graph.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kit_moved: bool,
+    /// Services from the person's Claude account a keeper may use (`connectors::CATALOGUE` ids;
+    /// off until switched on in Settings, Connections).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connectors: Vec<String>,
 
     // Fields of the single-assistant settings (v0.1–v0.2): read once to migrate, never written.
     #[serde(skip_serializing)]
@@ -285,6 +289,7 @@ impl Default for Settings {
             leave_minutes: 0,
             download_heads_up: true,
             kit_moved: false,
+            connectors: Vec::new(),
             assistant_name: String::new(),
             graph_id: String::new(),
             brain: String::new(),

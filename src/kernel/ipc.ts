@@ -8,6 +8,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import type { Chat, ChatFound } from './ipc-chats';
+import type { ConnectorsView } from './ipc-connectors';
 import type { DraftSaved, DraftView } from './ipc-drafts';
 import type { FileListing, FilePreview } from './ipc-files';
 import type { ActionDone, Answer, ControlAccess, PimAccess, PinnedScene, ElevenVoice, EngineId, EngineStatus, FolderAccess, FoundNode, GraphReady, Imported, KeeperChange, KeeperList, KeeperSaved, KitCatalog, Overview, PhoneStatus, QuestionInfo, Scan, Settings, SettingsChange, ShortcutStatus, Soul, Fact, SystemLoad, Turn, TurnResult, UpdateStatus, VoiceEngine } from './ipc-types';
@@ -55,6 +56,7 @@ export const EVENTS = {
 export const localMediaSrc = (path: string): string => convertFileSrc(path, 'keeper-media');
 
 export type * from './ipc-types';
+export type * from './ipc-connectors';
 export type * from './ipc-voice';
 import type { BrowserState } from './ipc-voice';
 export type * from './ipc-wardrobe';
@@ -207,6 +209,10 @@ export const core = {
   removeApp: (keepMemory: boolean) => invoke<void>('setup_remove', { keepMemory }),
   warm: (keeper?: string) => invoke<number>('assistant_warm', { keeper }),
   pimAccess: () => invoke<PimAccess>('pim_access'),
+  /** What the person's Claude account has connected, and which of those Keeper can use. */
+  connectorsStatus: () => invoke<ConnectorsView>('connectors_status'),
+  /** Switch a connector on or off (a catalogue id from `connectorsStatus`). */
+  connectorsSet: (id: string, on: boolean) => invoke<Settings>('connectors_set', { id, on }),
   pinnedScenes: (keeper?: string) => invoke<PinnedScene[]>('scenes_pinned', { keeper }),
   pinScene: (title: string, panels: unknown[], keeper?: string) => invoke<PinnedScene>('scene_pin', { keeper, title, panels }),
   unpinScene: (id: string, keeper?: string) => invoke<void>('scene_unpin', { keeper, id }),

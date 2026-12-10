@@ -75,6 +75,11 @@ pub fn spawn(program: &Path, args: &[String], cwd: &Path, stdin: bool) -> Result
         .args(args)
         .current_dir(cwd)
         .env("PATH", programs::child_path(None))
+        // Claude Code connects the person's claude.ai connectors in the background; a headless
+        // turn would start without them. This makes it wait for them (only a turn that may use
+        // connectors has any: every other turn runs with `--strict-mcp-config`). Other engines
+        // ignore it.
+        .env("MCP_CONNECTION_NONBLOCKING", "false")
         .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

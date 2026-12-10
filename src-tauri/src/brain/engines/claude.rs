@@ -25,10 +25,16 @@ const ACTING_TOOLS: &str = "Bash Edit Write MultiEdit NotebookEdit WebFetch WebS
 /// input), so the command line depends only on the fixed instructions: a warm spare can be
 /// started with it before the person speaks (`warm`).
 pub fn args(ctx: &Context, model: &str) -> Vec<String> {
-    let mut a: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--no-session-persistence"]
+    // Services from the person's Claude account, only where switched on for this mode and only on
+    // a talking turn (`connectors`); otherwise no MCP server at all.
+    let connectors = crate::connectors::for_turn(&ctx.job, ctx.may_act);
+    let mut a: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence"]
         .iter()
         .map(|s| s.to_string())
         .collect();
+    if connectors.is_none() {
+        a.push("--strict-mcp-config".into());
+    }
     if ctx.may_act {
         a.extend(["--append-system-prompt".to_string(), prompt::system_static(ctx)]);
         // No user or project settings: Keeper's own instructions and permissions are the whole
@@ -42,6 +48,9 @@ pub fn args(ctx: &Context, model: &str) -> Vec<String> {
         // Research: reading the web only (search and fetch), never the computer.
         a.extend(["--system-prompt".to_string(), prompt::system_static(ctx)]);
         a.extend(["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch WebFetch", "--disable-slash-commands", "--setting-sources", "", "--max-turns", "12"].map(String::from));
+    } else if let Some(connectors) = connectors {
+        a.extend(["--system-prompt".to_string(), prompt::system_static(ctx)]);
+        a.extend(connectors.args(ACTING_TOOLS));
     } else {
         a.extend(["--system-prompt".to_string(), prompt::system_static(ctx)]);
         a.extend(["--tools", "", "--disable-slash-commands", "--setting-sources", "", "--disallowedTools", ACTING_TOOLS, "--max-turns", "2"].map(String::from));

@@ -154,6 +154,7 @@ export interface Settings {
   /** The evening brief's time of day ("21:00"); absent or "" = off. */ eveningAt?: string;
   /** Travel minutes for the "time to leave" heads-up before an event with a place (0 = off). */ leaveMinutes?: number;
   /** Say when a download finishes. */ downloadHeadsUp: boolean;
+  /** Services from the person's Claude account a keeper may use (switched on in Settings, Connections). */ connectors?: string[];
 }
 
 export interface ModelOption {

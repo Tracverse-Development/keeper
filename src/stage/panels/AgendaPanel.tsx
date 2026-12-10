@@ -2,12 +2,15 @@
  * An agenda panel: the day's items in order, each with its time (or "Any time"), an icon for its
  * kind (event, reminder, task) and its detail. Items slide in one after another; clicking one
  * asks about it. A reminder row that carries its id has a small Delete beside it (reported as
- * `{ type: 'reminder-delete', reminderId }`): the row fades and says it is deleted.
+ * `{ type: 'reminder-delete', reminderId }`): the row fades and says it is deleted. An event that
+ * carries its own link (from the person's Google Calendar) has an Open beside it, opening the
+ * event in the browser where they are signed in.
  */
 import { useState } from 'react';
 
 import { agendaTime } from '../agenda-time.ts';
 import { agendaWhat } from '../focus.ts';
+import { core } from '../../kernel/ipc';
 import { Icon } from '../icons.tsx';
 import { stagger } from '../stagger.ts';
 import type { ActingPanelProps } from './panel-props.ts';
@@ -41,6 +44,11 @@ export function AgendaPanel({ panel, onPick, onAction }: ActingPanelProps<'agend
                 {gone ? <span className="agenda-detail">Deleted. It won't remind you.</span> : item.detail && <span className="agenda-detail">{item.detail}</span>}
               </span>
             </button>
+            {item.url && !id && (
+              <button type="button" className="fact-action agenda-delete" onClick={() => void core.stageOpen(item.url as string)} aria-label={`Open ${item.title} in its calendar`}>
+                Open
+              </button>
+            )}
             {id && !gone && (
               <button type="button" className="fact-action is-forget agenda-delete" onClick={() => remove(id)} aria-label={`Delete the reminder: ${item.title}`}>
                 <Icon name="forget" size={14} /> Delete

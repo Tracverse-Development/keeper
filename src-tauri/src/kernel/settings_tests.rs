@@ -36,3 +36,12 @@ fn a_fresh_install_has_no_keeper_until_setup() {
     s.migrate();
     assert!(s.keepers.is_empty() && s.active().is_none());
 }
+
+#[test]
+fn connectors_are_off_in_an_older_file_and_left_out_when_none() {
+    let old: Settings = serde_json::from_str(r#"{"setupComplete": true}"#).unwrap();
+    assert!(old.connectors.is_empty());
+    assert!(!serde_json::to_string(&old).unwrap().contains("connectors"));
+    let on: Settings = serde_json::from_str(r#"{"connectors": ["google-calendar"]}"#).unwrap();
+    assert_eq!(on.connectors, ["google-calendar"]);
+}
