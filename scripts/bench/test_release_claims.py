@@ -4,7 +4,8 @@ scripts/check.sh. The README once said CI builds, signs and publishes every plat
 Windows and Linux downloads; no release is built on GitHub (its workflow only runs the checks on
 Linux) and only Mac builds are released. The claim is also held to the workflows themselves.
 
-A tripwire, not a proof. Known limits: a sentence is judged by patterns (a builder word before a
+A tripwire, not a proof: it matches known phrasings, and new wording needs a new pattern (for
+example "released through CI", "signed via GitHub", "Windows builds are available"). Known limits: a sentence is judged by patterns (a builder word before a
 release verb, or a done-verb then "by/on/in" a builder), so a claim worded with a verb not in
 VERBS or DONE ("assembles", "deploys", "bundles"), or with the two more than 40 characters apart,
 passes; "the GitHub releases …" reads as the noun (the release feed) and
