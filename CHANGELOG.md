@@ -8,7 +8,7 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.33.0] - 2026-12-11
 
 ### Fixed
 - **Clearer words when macOS stands in the way.** If you said no when macOS asked whether Keeper may control an app, Keeper now names the app and where to switch it on; if macOS's question went unanswered (it can hide behind other windows), Keeper says so and asks you to answer it. Setup now also asks about Notes, so "make a note" works straight away (FIX-0082).
