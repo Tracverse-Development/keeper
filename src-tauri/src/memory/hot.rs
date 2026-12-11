@@ -31,6 +31,8 @@ pub enum HotChange {
     Scene(CachedScene),
     /// A chat was erased: its turns leave the recent conversation.
     DropChat(String),
+    /// The scene kept under this key was erased (its question taught a fact now forgotten).
+    DropScene(String),
     /// A quiz answer: practice for the next turn, and the streak (right answers in a row).
     Quiz(Fact, bool),
 }
@@ -148,6 +150,12 @@ pub fn apply(graph: &str, change: HotChange) {
         }
         HotChange::DropChat(chat) => {
             m.recent.retain(|t| t.chat != chat);
+        }
+        HotChange::DropScene(key) => {
+            m.scenes.remove(&key);
+            if let Some(keys) = m.scene_keys.as_mut() {
+                keys.remove(&key);
+            }
         }
         HotChange::Scene(s) => {
             if let Some(keys) = m.scene_keys.as_mut() {

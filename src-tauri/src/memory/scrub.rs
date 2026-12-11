@@ -24,12 +24,20 @@ impl Turn {
 /// The name a chat gets when the turn it was named after is cleared.
 pub const FORGOTTEN_TITLE: &str = "A chat with something forgotten";
 
+impl Fact {
+    /// Whether the chat turn that taught this fact is known (facts from 0.27 on): forgetting it
+    /// then clears that turn too; older facts' chat lines stay (DESK-ERASE-002).
+    pub fn turn_known(&self) -> bool {
+        !self.from_turn.is_empty() && !self.from_chat.is_empty()
+    }
+}
+
 impl Memory {
     /// Forget `fact` at the person's request: erase it, then clear the turn that taught it.
     /// The fact is gone either way; the turn is cleared when the node can be reached.
     pub async fn forget_fact(&self, fact: &Fact) -> WriteReceipt {
         let receipt = self.erase_fact(&fact.id).await;
-        if !fact.from_turn.is_empty() && !fact.from_chat.is_empty() {
+        if fact.turn_known() {
             if let Err(e) = self.clear_turn(&fact.from_chat, &fact.from_turn).await {
                 crate::kernel::log::error("memory", &format!("a forgotten fact's turn was not cleared: {e}"));
             }
@@ -52,12 +60,29 @@ impl Memory {
         let turns = self.chat_turns(chat).await?;
         let Some(turn) = turns.iter().find(|t| t.id == turn_id) else { return Ok(false) };
         let cleared = turn.forgotten();
+        // The scene's words go too; a failure there is logged and the turn is still cleared.
+        if let Err(e) = self.drop_scene(&turn.said).await {
+            crate::kernel::log::error("memory", &format!("a forgotten fact's cached scene was not erased: {e}"));
+        }
         self.client().discard(self.place(), &cleared.asset_name()).await?;
         self.write(&cleared).await;
         if turns.first().is_some_and(|first| first.id == turn_id) {
             self.change_chat(chat, Some(FORGOTTEN_TITLE), None).await?;
         }
         Ok(true)
+    }
+
+    /// Erase every kept version of the scene cached under exactly this question (its words are
+    /// in it: DESK-ERASE-002). Matched by the question's key, never by words. Not skipped for
+    /// questions `cacheable` refuses today: an older version may have kept them.
+    async fn drop_scene(&self, question: &str) -> Result<()> {
+        let k = super::scene_cache::key(question);
+        let prefix = super::scene_cache::asset_prefix(&k);
+        for (name, _) in super::relocate::assets(self.client(), self.place()).await?.into_iter().filter(|(n, _)| n.starts_with(&prefix)) {
+            self.client().discard(self.place(), &name).await?;
+        }
+        super::hot::apply(self.hot_key(), super::hot::HotChange::DropScene(k));
+        Ok(())
     }
 }
 
@@ -144,5 +169,42 @@ mod tests {
         let chats = memory.chats().await.unwrap();
         assert_eq!(chats.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), [FORGOTTEN_TITLE], "the chat it named is renamed");
         assert!(memory.facts().await.unwrap().0.iter().all(|f| !f.text.contains("Maya")), "the fact is gone");
+    }
+
+    /// DESK-ERASE-002 on a real node: a scene cached under the question that taught a fact (as
+    /// before 0.34 a lesson-shaped question could be) is erased with the turn; another scene stays.
+    #[tokio::test]
+    #[ignore]
+    async fn live_forgetting_a_fact_erases_the_scene_kept_under_its_question() {
+        use super::super::scene_cache::CachedScene;
+        let loc = node::locate(&dirs::home_dir().unwrap().join(".dkg")).expect("a DKG node in ~/.dkg");
+        let client = DkgClient::new(&loc);
+        let graph = format!("umoja-desk-scenetest-{}", chrono::Utc::now().timestamp_millis());
+        client.ensure_graph(&graph, "scene erase test").await.unwrap();
+        client.ensure_sub_graph(&graph, "keeper-t").await.unwrap();
+        let memory = Memory::at(client, Place::new(&graph, Some("keeper-t")));
+        let t1 = "2026-12-11T10:00:00Z";
+        let asked = "Explain who my cousin Zed Orbit is";
+        let chat = Chat::start(asked, t1);
+        memory.write(&chat).await;
+        let taught = Turn::new(asked, "Zed Orbit is your cousin.", "claude", t1, &chat.id);
+        memory.write(&taught).await;
+        memory.write(&Fact::new("Your cousin is Zed Orbit", "person", t1).taught_in(&taught.id, &chat.id)).await;
+        let panel = || serde_json::from_value::<crate::stage::Panel>(serde_json::json!({"kind": "text", "title": "t", "body": "b"})).ok();
+        let panels: Vec<_> = panel().into_iter().collect();
+        let kept = CachedScene { key: super::super::scene_cache::key(asked), question: asked.into(), reply: "Zed Orbit is your cousin.".into(), panels: panels.clone(), at: t1.into() };
+        let other_q = "Explain rainbows";
+        let other = CachedScene { key: super::super::scene_cache::key(other_q), question: other_q.into(), reply: "Light bends.".into(), panels, at: t1.into() };
+        memory.write(&kept).await;
+        memory.write(&other).await;
+        hot::clear();
+        assert!(memory.cached_scene(asked).await.unwrap().is_some(), "the scene was kept before");
+
+        let gone = memory.forget("Your cousin is Zed Orbit").await.unwrap();
+        assert_eq!(gone.len(), 1);
+        assert!(memory.cached_scene(asked).await.unwrap().is_none(), "hot memory forgot it at once");
+        hot::clear();
+        assert!(memory.cached_scene(asked).await.unwrap().is_none(), "and it is gone from the node");
+        assert!(memory.cached_scene(other_q).await.unwrap().is_some(), "another question's scene stays");
     }
 }

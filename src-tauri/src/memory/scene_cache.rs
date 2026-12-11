@@ -35,6 +35,18 @@ pub fn cacheable(question: &str) -> bool {
     LESSONS.iter().any(|p| q.starts_with(p)) && (q.starts_with("about \"") || !FRESH.iter().any(|w| q.contains(w)))
 }
 
+/// Whether this turn's visual answer is kept under its question: a cacheable question, and the
+/// turn taught or forgot nothing (DESK-ERASE-002: a kept scene holds the question's words, and a
+/// question that taught a fact must not outlive the person's "forget that").
+pub fn keeps_scene(question: &str, taught_or_forgot: bool) -> bool {
+    !taught_or_forgot && cacheable(question)
+}
+
+/// The asset-name prefix of every kept version of the scene under `key` (`CachedScene::asset_name`).
+pub fn asset_prefix(key: &str) -> String {
+    format!("desk-scene-{key}-")
+}
+
 /// The follow-up the window sends when a card is clicked (`focusQuestion(cardWhat(..))` in
 /// `src/kernel/panel-spec.ts` and `src/stage/focus.ts`; `structure.test.ts` keeps them equal).
 pub fn card_question(panel_title: &str, card_title: &str) -> String {
@@ -101,7 +113,7 @@ impl Record for CachedScene {
     }
     fn asset_name(&self) -> String {
         // A new version each time (finalized assets never change); the lookup takes the newest.
-        format!("desk-scene-{}-{}", self.key, short_hash(&self.at, 10))
+        format!("{}{}", asset_prefix(&self.key), short_hash(&self.at, 10))
     }
     fn quads(&self) -> Vec<Quad> {
         AssetBuilder::new(&entity("scene", &self.key))
@@ -168,6 +180,18 @@ mod tests {
         assert_eq!(super::key("Explain addition."), super::key("  explain   ADDITION "));
         assert_ne!(super::key("explain addition"), super::key("explain subtraction"));
         assert_eq!(super::key(&super::card_question("The four building blocks", "Addition")).len(), 16);
+    }
+
+    // DESK-ERASE-002: a turn that taught or forgot a fact is never kept, whatever it asked.
+    #[test]
+    fn a_turn_that_taught_a_fact_is_never_kept() {
+        use super::{asset_prefix, key, keeps_scene, CachedScene};
+        use crate::memory::records::Record;
+        assert!(keeps_scene("Explain photosynthesis", false));
+        assert!(!keeps_scene("Explain photosynthesis", true));
+        assert!(!keeps_scene("What's on today", false));
+        let scene = CachedScene { key: key("Explain photosynthesis"), question: "Explain photosynthesis".into(), reply: "ok".into(), panels: vec![], at: "2026-12-11T10:00:00Z".into() };
+        assert!(scene.asset_name().starts_with(&asset_prefix(&key("Explain photosynthesis"))), "what forgetting erases is what was written");
     }
 
     #[test]

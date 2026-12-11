@@ -3,6 +3,10 @@
 use crate::memory::Fact;
 use crate::sdk::Outcome;
 
+/// Said when a forgotten fact is older than the link to the chat that taught it: that chat's
+/// words cannot be found without guessing by words, so the person is told how to remove them.
+pub(super) const OLDER_CHATS: &str = "An older chat from before I kept track of where I learned things may still mention it; you can delete that chat from your chats list.";
+
 /// The mind's words, then what the abilities did (an ability's own sentence is the truth about it).
 /// The mind writes its reply BEFORE the abilities run, so (FIX-0039):
 /// - an ability that answered a question (`Done::answer`) replaces the reply: the mind could only guess;
@@ -25,6 +29,9 @@ pub(super) fn compose_reply(said: &str, outcomes: &[Outcome], forgotten: &[Fact]
         } else {
             format!("Done. I've forgotten {}.", forgotten.iter().map(|f| format!("\"{}\"", f.text)).collect::<Vec<_>>().join(", "))
         });
+    }
+    if forgotten.iter().any(|f| !f.turn_known()) {
+        parts.push(OLDER_CHATS.into());
     }
     if parts.is_empty() {
         "Okay.".into()
@@ -99,6 +106,17 @@ mod tests {
         // A failed ability does not replace what the mind said.
         let failed = Outcome { succeeded: false, ..outcome("I need to know when: in some minutes, or a time like 5:30 pm.", false) };
         assert_eq!(compose_reply("I will remind you to call the dentist.", &[failed], &[], false), "I will remind you to call the dentist. I need to know when: in some minutes, or a time like 5:30 pm.");
+    }
+
+    // DESK-ERASE-002: forgetting a fact from before the chat link says where its words may
+    // still be; a linked fact's chat line is cleared, so nothing more is said.
+    #[test]
+    fn forgetting_an_older_fact_says_its_chat_may_still_mention_it() {
+        let older = Fact::new("My sister is Maya", "family", "2026-11-01T10:00:00Z");
+        let linked = Fact::new("My sister is Maya", "family", "2026-12-11T10:00:00Z").taught_in("t1", "c1");
+        assert_eq!(compose_reply("", &[], &[older.clone()], true), format!("Done. I've forgotten \"My sister is Maya\". {OLDER_CHATS}"));
+        assert_eq!(compose_reply("", &[], &[linked], true), "Done. I've forgotten \"My sister is Maya\".");
+        assert!(compose_reply("Forgotten.", &[], &[older], true).ends_with(OLDER_CHATS));
     }
 
     #[test]
