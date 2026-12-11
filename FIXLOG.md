@@ -791,5 +791,5 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Root cause:** the guard matched a few phrasings, and its allow-list let any sentence containing "nothing is built on GitHub" through; nothing held the claim to the workflow files.
 - **Fix:** the wording is "No release is built on GitHub: its workflow only runs the checks, on Linux" in all four files. The guard forbids workflow/pipeline/Actions build, sign, publish, release, produce, upload or package claims, Windows/Linux downloads, installers or setup, "automatically published", and the old "nothing is built" wording; the allow-list is only the negative statements; a new test fails if any `.github/workflows` file holds a release step (tauri-action, gh release, upload-artifact, codesign, notarytool, tauri build).
 - **Guard:** `test_release_claims.py`: 5 reworded promises each caught; the workflow test (mutation: adding `npx tauri build` to check.yml fails it; restoring the old README sentence fails the README test).
-- **Evidence:** python3 -m unittest test_release_claims OK (6 tests); scripts/check.sh exit 0.
+- **Evidence:** python3 -m unittest test_release_claims OK (5 tests); after review the allow-list removes only the negative words, so a false claim in the same sentence is caught, and all four release documents are read; scripts/check.sh exit 0.
 

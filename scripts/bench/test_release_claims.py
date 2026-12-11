@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READ = ['README.md', 'scripts/release.sh']
+READ = ['README.md', 'scripts/release.sh', 'scripts/release-mac.sh', 'docs/RELEASING.md']
 #: A sentence that says CI or GitHub builds, signs or publishes, or offers a Windows/Linux file.
 FORBIDDEN = [
-    re.compile(r'\bCI\b[^.]{0,40}\b(builds?|signs?|publish)', re.I),
-    re.compile(r'GitHub (Actions|runners?)?[^.]{0,20}\b(builds?|publish)', re.I),
+    re.compile(r'\bCI\b[^.]{0,40}\b(builds?|signs?(?![- ]in)|publish)', re.I),
+    re.compile(r'GitHub (Actions|runners?)?[^.]{0,20}\b(builds?|signs?(?![- ]in)|publish)', re.I),
     re.compile(r'\.(exe|msi|AppImage|deb)\b'),
     re.compile(r'\b(workflows?|Actions|pipeline)\b[^.]{0,40}\b(builds?|signs?|publish\w*|releases?|produces?|uploads?|packages?)\b', re.I),
     re.compile(r'\b(Windows|Linux)\b[^.]{0,40}\b(downloads?|installers?|setup)\b', re.I),
@@ -20,18 +20,29 @@ FORBIDDEN = [
     # GitHub does compile and test Keeper on Linux: "nothing is built" there is untrue too.
     re.compile(r'nothing (is )?built on GitHub|nothing builds on GitHub', re.I),
 ]
-#: The same sentence may say so only when it says it does NOT happen.
-ALLOWED = re.compile(r'not (built|published) yet|no release is built on GitHub|only runs the checks', re.I)
+#: The negative statements. Only these words are taken out before a sentence is judged, so a
+#: false claim in the same sentence ("…only runs the checks and then publishes…") is still caught.
+ALLOWED = re.compile(r"[^.,:;]{0,30}\bnot (built|published) yet|no release is built on GitHub('s runners)?|only runs? the checks"
+                     r"|nothing signs on GitHub( today)?|a GitHub build that has since been removed", re.I)
+#: A plan for later, said as one ("Once the in-house Windows and Linux build exists, Windows will
+#: get …"): it may name the files that do not exist yet (the file-name pattern, FORBIDDEN[2]) and
+#: is held to every other pattern.
+PLANNED = re.compile(r'^Once the in-house Windows and Linux build exists\b')
 #: What a workflow would hold if GitHub did build, sign or publish a release.
 RELEASE_STEPS = re.compile(r'tauri-action|gh release|action-gh-release|upload-artifact|codesign|notarytool|tauri build', re.I)
 
 
 def sentences(text):
-    return [s.strip() for s in re.split(r'(?<=[.!?])\s+|\n\s*\n', text) if s.strip()]
+    # One line per sentence (comments' leading # and wrapped lines folded), so a plan or a
+    # negative statement is recognised however the file wraps it.
+    parts = re.split(r'(?<=[.!?])\s+|\n\s*\n', text)
+    return [' '.join(p.replace('\n#', ' ').split()).lstrip('# ') for p in parts if p.strip()]
 
 
 def false_claims(text):
-    return [s for s in sentences(text) if any(f.search(s) for f in FORBIDDEN) and not ALLOWED.search(s)]
+    def judged(s):
+        return [f for i, f in enumerate(FORBIDDEN) if not (i == 2 and PLANNED.match(s))]
+    return [s for s in sentences(text) if any(f.search(ALLOWED.sub(' ', s)) for f in judged(s))]
 
 
 class ReleaseClaimsTest(unittest.TestCase):
@@ -51,7 +62,14 @@ class ReleaseClaimsTest(unittest.TestCase):
                       'Our pipeline signs and uploads each version.',
                       'Windows users can grab the download from the releases page.',
                       'Each version is automatically published.',
-                      'Nothing is built on GitHub.']:
+                      'Nothing is built on GitHub.',
+                      # A true negative statement does not clear a false claim beside it.
+                      'The workflow only runs the checks and then publishes the Windows installer.',
+                      'No release is built on GitHub, but the workflow uploads the Linux installer.',
+                      'GitHub signs every release.',
+                      'Nothing signs on GitHub today, but GitHub builds the app.',
+                      # A plan may name files not built yet, never claim GitHub makes them.
+                      'Once the in-house Windows and Linux build exists, GitHub publishes it.']:
             with self.subTest(claim=claim):
                 self.assertEqual(len(false_claims(claim)), 1, claim)
 
