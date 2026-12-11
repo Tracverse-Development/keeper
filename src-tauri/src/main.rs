@@ -14,5 +14,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--plan-guard") {
         return keeper_lib::plan_guard_hook();
     }
+    // ...and as the keep hook (an acting engine keeps off Keeper's own places and wrecking commands).
+    if std::env::args().nth(1).as_deref() == Some("--keep-guard") {
+        return keeper_lib::keep_guard_hook();
+    }
     keeper_lib::run();
 }

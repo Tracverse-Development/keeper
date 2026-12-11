@@ -47,6 +47,11 @@ pub fn plan_guard_hook() {
     brain::plan_hook::run_hook();
 }
 
+/// `keeper --keep-guard`: refuse an acting engine's call on Keeper's own places or the whole computer.
+pub fn keep_guard_hook() {
+    brain::keep_hook::run_hook();
+}
+
 /// `keeper --change-guard`: allow only the approved change to a connected service (`connectors::change`).
 pub fn change_guard_hook() {
     connectors::change::run_hook();

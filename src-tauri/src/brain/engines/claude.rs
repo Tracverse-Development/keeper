@@ -40,9 +40,10 @@ pub fn args(ctx: &Context, model: &str) -> Vec<String> {
         // No user or project settings: Keeper's own instructions and permissions are the whole
         // configuration (the person's Claude Code hooks and plugins cost ~0.7 s and are not ours).
         a.extend(["--permission-mode", "bypassPermissions", "--setting-sources", "", "--max-turns", "40"].map(String::from));
-        // Keeper is asked before every call: a look's refused command is denied, not fatal, and
-        // an approved plan's step outside it is denied before it runs (DESK-APPROVAL-001).
-        if let Some(settings) = ctx.guard.as_ref().and_then(|g| g.hook_settings()) {
+        // Keeper is asked before every call: a look's refused command is denied, not fatal, an
+        // approved plan's step outside it is denied before it runs (DESK-APPROVAL-001), and every
+        // acting run keeps off Keeper's own places and computer-wrecking commands (DESK-ACT-001).
+        if let Some(settings) = crate::brain::keep_hook::settings(ctx.guard.as_ref().and_then(|g| g.hook_settings())) {
             a.extend(["--settings".to_string(), settings]);
         }
     } else if crate::keepers::kit::roles::get(&ctx.job).tools == crate::keepers::kit::roles::Tools::Web {

@@ -5,6 +5,7 @@
 
 pub mod context;
 pub mod guard;
+pub mod keep_hook;
 pub mod look_hook;
 pub mod plan_hook;
 pub mod styles;

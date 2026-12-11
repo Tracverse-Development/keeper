@@ -57,3 +57,8 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 - **Where:** `src-tauri/src/brain/guard.rs`, `brain/engines/claude.rs`; fixed in `brain/plan_hook.rs` (FIX-0077)
 - **Severity:** Medium
 - **Status:** Fixed for Claude Code: every tool call of an approved plan's run is judged by a PreToolUse hook (`keeper --plan-guard <plan>`) BEFORE it runs, by the same rules as the streaming guard, and a call outside the plan is refused (proven live: the outside write never happened). The streaming guard still ends the run there. The plan travels in the hook's command line, so no warm spare carries it; an unreadable plan or request fails closed to reading only. Open: Codex reports a command after it ran, and Gemini and Hermes stream no steps (DESK-APPROVAL-001).
+
+### 2026-12-11 — An acting engine could reach Keeper's own settings, keys and the node's token
+- **Where:** `src-tauri/src/brain/engines/claude.rs` (acting runs, `bypassPermissions`); fixed in `brain/keep_hook.rs` (FIX-0078)
+- **Severity:** Medium
+- **Status:** Fixed for Claude Code: a PreToolUse hook (`keeper --keep-guard`) refuses, before it runs, any call that names Keeper's app folder or a memory node home (settings, secrets, the child lock, the node's `auth.token` and keys), reading included, and `sudo` / whole-disk or home-folder wipes. Closes the prompt-injection path from a page the engine read to switching off approval or exfiltrating the node token. Open: Codex, Gemini and Hermes have no such hook (DESK-ACT-001).
