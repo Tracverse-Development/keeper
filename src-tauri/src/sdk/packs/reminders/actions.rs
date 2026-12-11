@@ -206,9 +206,8 @@ pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<Stri
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
     let minute = input["minute"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
     let Some(at) = next_at(hour, minute, input["half"].as_str(), now.with_timezone(&chrono::Local)) else { return Ok("That isn't a time I can set.".into()) };
-    if super::clock::already_due_at(&reminder, at.with_timezone(&chrono::Utc)) {
-        return Ok(format!("It's already set for then: I'll remind you to {} {}.", reminder.text.trim_end_matches('.'), crate::sdk::agenda::when_words(at.with_timezone(&chrono::Utc), now)));
-    }
+    let (at, text) = (at.with_timezone(&chrono::Utc), reminder.text.trim_end_matches('.').to_string());
+    if super::clock::already_due_at(&reminder, at) { return Ok(format!("It's already set for then: I'll remind you to {text} {}.", crate::sdk::agenda::when_words(at, now))); }
     // Moving moves this one time; a repeating reminder's series carries on, as in a calendar
     // (DEC: DESK-REMIND-MOVE-001). The old time must not fire: off the clock first, then out of
     // memory, unless it went off in the meantime (then it stays as history, and the firing
@@ -223,8 +222,8 @@ pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<Stri
         // It will never fire now, so nothing else brings its next time round.
         come_round(state, &reminder).await;
     }
-    again_at(state, &reminder, at.with_timezone(&chrono::Utc)).await?;
-    Ok(format!("Moved. I'll remind you to {} {}.", reminder.text.trim_end_matches('.'), crate::sdk::agenda::when_words(at.with_timezone(&chrono::Utc), now)))
+    again_at(state, &reminder, at).await?;
+    Ok(format!("Moved. I'll remind you to {text} {}.", crate::sdk::agenda::when_words(at, now)))
 }
 
 /// Whether a move writes the series' next time itself: only when it stopped the old time before
