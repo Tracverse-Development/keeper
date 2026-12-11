@@ -114,6 +114,8 @@ pub struct Scheduler {
     marks: Arc<Mutex<Marks>>,
     /// The reminder that fired last (what "snooze" means).
     last: Arc<Mutex<Option<Reminder>>>,
+    /// The reminder set or moved last, and when (with `last`, what "it" means: `recent::resolve`).
+    set_last: Arc<Mutex<Option<(Reminder, DateTime<Utc>)>>>,
 }
 
 /// A scheduled reminder's key: its keeper, then its id (a cancel by id alone still stops it).
@@ -138,7 +140,7 @@ pub fn already_due_at(reminder: &Reminder, at: DateTime<Utc>) -> bool {
 
 impl Scheduler {
     pub fn new(on_due: impl Fn(Reminder) + Send + Sync + 'static) -> Scheduler {
-        Scheduler { on_due: Arc::new(on_due), scheduled: Arc::new(Mutex::new(HashSet::new())), held_until: Arc::new(Mutex::new(None)), marks: Arc::new(Mutex::new(Marks::default())), last: Arc::new(Mutex::new(None)) }
+        Scheduler { on_due: Arc::new(on_due), scheduled: Arc::new(Mutex::new(HashSet::new())), held_until: Arc::new(Mutex::new(None)), marks: Arc::new(Mutex::new(Marks::default())), last: Arc::new(Mutex::new(None)), set_last: Arc::new(Mutex::new(None)) }
     }
 
     /// Hold reminders until `until` (a focus session), or lift the hold with None: anything
@@ -206,12 +208,30 @@ impl Scheduler {
                 *l = None;
             }
         }
+        if let Ok(mut l) = self.set_last.lock() {
+            if l.as_ref().is_some_and(|(r, _)| r.keeper == keeper) {
+                *l = None;
+            }
+        }
         theirs.len()
     }
 
     /// The reminder that fired most recently, if any (snoozing brings it back).
     pub fn last_fired(&self) -> Option<Reminder> {
         self.last.lock().ok()?.clone()
+    }
+
+    /// The person set this reminder, or moved or snoozed one to it: "it" for a while. Only those
+    /// verbs call this; a repeating reminder coming round on its own never does.
+    pub fn note_set(&self, reminder: &Reminder) {
+        if let Ok(mut l) = self.set_last.lock() {
+            *l = Some((reminder.clone(), time::now()));
+        }
+    }
+
+    /// The reminder set or moved last, and when.
+    pub fn last_set(&self) -> Option<(Reminder, DateTime<Utc>)> {
+        self.set_last.lock().ok()?.clone()
     }
 }
 

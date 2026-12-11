@@ -120,3 +120,13 @@
 - **Context:** FIX-0100's first commit (4d35dea) was made by a command that ran `scripts/check.sh; git commit …`: the size guard was red (actions.rs counted at 401 lines) and the commit and push went ahead anyway, with a message saying "scripts/check.sh exit 0". Main was red until 70ecc92 minutes later.
 - **Lesson:** a check that runs beside the commit does not gate it; and a commit message's evidence is only true if the exit code it quotes was read before writing it.
 - **Rule added:** run `scripts/check.sh && git commit … && git push …` (or test `$?` first); write "check.sh exit 0" only after seeing it. Foreman record LES-121.
+
+### LES-025 — A verb that means "it" goes through the one resolver (2026-12-11)
+- **Context:** FIX-0097, FIX-0100 and FIX-0102 were three bugs of one class: each reminder verb decided for itself which reminder "it" was, from a different snapshot.
+- **Lesson:** when several commands share a pronoun, the pronoun is one function with a table test over every command against every state; a new state or verb is a new row, never a new private rule.
+- **Rule added:** reminder verbs use `recent::it` only; `clock_every_verb_means_the_right_reminder_in_every_state` gains a row for each new state or verb.
+
+### LES-026 — The loop verifier runs on the branch, before main (2026-12-11)
+- **Context:** 577651c reached main with a fix in the wrong one of two identical code blocks; only the verifier run after the push caught it. Main is what Keeper releases from.
+- **Lesson:** a review after the push protects nothing that was already pushed; and a text replacement whose old text appears twice silently edits the wrong place.
+- **Rule added:** commit, push the branch, run the fresh verifier on the branch, then push to main; scripted replacements assert their old text occurs exactly once.

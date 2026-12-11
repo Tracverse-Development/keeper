@@ -106,7 +106,7 @@ async fn remind(input: &serde_json::Value, cx: &Cx<'_>) -> Result<Done> {
     let reminder = Reminder::new(text, &time::iso(due), &time::now_iso()).repeating(&repeat, cx.keeper);
     let receipt = cx.memory.write(&reminder).await;
     cx.reminders.schedule(reminder.clone());
-    recent::note_set(&reminder);
+    cx.reminders.note_set(&reminder);
     let when = match clock::repeat_words(&repeat) {
         "" => agenda::when_words(due, now),
         again => format!("{}, and{again} after that", agenda::when_words(due, now)),

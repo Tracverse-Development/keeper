@@ -3,7 +3,7 @@
 //! memory (the same two steps as the agenda's Delete, `actions::reminder_cancel`). Several that
 //! match are listed and none is touched (FIX-0069: these words went to the list of what Keeper
 //! can do). "Cancel the reminder", "never mind that reminder", with no words saying which, mean
-//! the one just set or just gone off, as "move it to 3" does (`recent::recent`); with none of
+//! the one just set or just gone off, as "move it to 3" does (`recent::it`); with none of
 //! those, the only one ahead, or a list to choose from (`pick`, DESK-CANCEL-UNNAMED-001).
 
 use std::sync::OnceLock;
@@ -68,7 +68,7 @@ enum Pick {
     Choose(Vec<Reminder>),
 }
 
-/// `recent`: the reminder set or gone off lately and whether it is still set (`recent::recent`);
+/// `recent`: the reminder set or gone off lately and whether it is still set (`recent::it`);
 /// `ahead`: every reminder still to come. A repeating reminder that just went off is cancelled
 /// by its next time.
 fn pick(recent: Option<(Reminder, bool)>, ahead: &[Reminder]) -> Pick {
@@ -93,11 +93,14 @@ pub async fn cancel(input: &Value, cx: &Cx<'_>) -> Result<Done> {
     let ahead = super::upcoming(cx).await;
     let now = time::now();
     if input["it"].as_bool().unwrap_or(false) {
-        // Already cancelled moments ago: say so, never cancel some other reminder in its place.
-        if let (None, Some(gone)) = (super::recent::recent(cx.reminders), super::recent::cancelled_lately(cx.reminders)) {
-            return Ok(Done::said(format!("The reminder to {} is already cancelled.", gone.text.trim_end_matches('.'))));
-        }
-        return match pick(super::recent::recent(cx.reminders), &ahead) {
+        let recent = match super::recent::it(super::recent::Verb::Cancel, cx.reminders) {
+            super::recent::It::Ahead(r) => Some((r, true)),
+            super::recent::It::Went(r) => Some((r, false)),
+            // Already cancelled moments ago: say so, never cancel some other reminder in its place.
+            super::recent::It::Cancelled(gone) => return Ok(Done::said(format!("The reminder to {} is already cancelled.", gone.text.trim_end_matches('.')))),
+            super::recent::It::Nothing => None,
+        };
+        return match pick(recent, &ahead) {
             Pick::Cancel(one) => remove(&one, cx).await,
             Pick::AlreadyWent(it) => Ok(Done::said(format!("The reminder to {} has already gone off, so there's nothing left to cancel.", it.text.trim_end_matches('.')))),
             Pick::Nothing => Ok(Done::said("You have no reminders coming up.")),

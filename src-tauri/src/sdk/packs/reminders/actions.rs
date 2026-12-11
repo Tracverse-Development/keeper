@@ -2,7 +2,7 @@
 //! snoozed once it has fired ("snooze", "snooze for 15 minutes"), and it can be deleted from the
 //! list (erased from the keeper's graph, and it will not fire). A reminder snoozed a second time
 //! offers to move it to tomorrow ("move it to tomorrow": 9 in the morning). "Move it to 3", "make
-//! it 4:30 pm" moves the reminder just set or just gone off (`recent`) to that time.
+//! it 4:30 pm" moves the reminder just set or just gone off (`recent::it`) to that time.
 
 use std::sync::OnceLock;
 
@@ -11,6 +11,7 @@ use regex::Regex;
 use tauri::State;
 
 use super::clock::next_due;
+use super::recent::{it, It, Verb};
 use crate::kernel::{time, DeskError, Result};
 use crate::memory::{Record, Reminder};
 use crate::state::AppState;
@@ -44,16 +45,24 @@ pub fn snoozed_again(count: u32) -> Option<String> {
 /// (the first one still in the future), in its keeper's memory, and scheduled. Its past
 /// occurrence stays in the graph as history; one that does not repeat ends here.
 pub async fn come_round(state: &AppState, fired: &Reminder) {
-    // Cancelled while it was being said: it ends here (DESK-REMIND-RACE-001).
-    if state.reminders.was_cancelled(&fired.keeper, &fired.id) {
-        return;
-    }
-    let Some(next) = next_after(fired, time::now()) else { return };
     let Ok(keeper) = state.keeper_or_active(&fired.keeper) else { return };
     let Ok(memory) = state.memory_for(&keeper) else { return };
-    let again = Reminder::new(&fired.text, &time::iso(next), &time::now_iso()).repeating(&fired.repeat, &keeper.id);
-    memory.write(&again).await;
-    state.reminders.schedule(again);
+    if let Some(again) = round_again(&state.reminders, fired, &keeper.id) {
+        memory.write(&again).await;
+    }
+}
+
+/// The clock's half of a repeat coming round: its next time, on the clock, unless it was
+/// cancelled while it was being said (DESK-REMIND-RACE-001) or does not repeat. It never makes the
+/// next time "it" (`recent`): the person still means the one that went off.
+pub fn round_again(clock: &super::Scheduler, fired: &Reminder, keeper_id: &str) -> Option<Reminder> {
+    if clock.was_cancelled(&fired.keeper, &fired.id) {
+        return None;
+    }
+    let next = next_after(fired, time::now())?;
+    let again = Reminder::new(&fired.text, &time::iso(next), &time::now_iso()).repeating(&fired.repeat, keeper_id);
+    clock.schedule(again.clone());
+    Some(again)
 }
 
 /// The next time a repeating reminder is due AFTER `now` (a reminder missed for days comes
@@ -173,15 +182,15 @@ pub fn next_at(hour: u32, minute: u32, half: Option<&str>, now: chrono::DateTime
     times.first().copied()
 }
 
-/// "Move it to 3": the reminder set or gone off lately (`recent::recent`, the newer of the two) is
+/// "Move it to 3": the reminder set or gone off lately (`recent::it`, the newer of the two) is
 /// taken off the clock and out of memory, and set again at the new time.
 pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<String> {
     let now = time::now();
-    let Some((reminder, still_set)) = super::recent::recent(&state.reminders) else {
-        if let Some(gone) = super::recent::cancelled_lately(&state.reminders) {
-            return Ok(format!("The reminder to {} was cancelled, so there's nothing to move. Say it again with a time to set it anew.", gone.text.trim_end_matches('.')));
-        }
-        return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into());
+    let (reminder, still_set) = match it(Verb::Move, &state.reminders) {
+        It::Ahead(r) => (r, true),
+        It::Went(r) => (r, false),
+        It::Cancelled(gone) => return Ok(format!("The reminder to {} was cancelled, so there's nothing to move. Say it again with a time to set it anew.", gone.text.trim_end_matches('.'))),
+        It::Nothing => return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into()),
     };
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
     let minute = input["minute"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
@@ -239,7 +248,11 @@ pub fn snooze_minutes(said: &str) -> Option<Option<i64>> {
 /// allows, said rather than set). The `snooze` ability's work (`super::ABILITIES`).
 pub async fn snooze(state: &AppState, minutes: Option<i64>) -> Result<String> {
     let Some(minutes) = minutes else { return Ok(format!("I can snooze for up to {MAX_SNOOZE} minutes.")) };
-    let Some(last) = state.reminders.last_fired() else { return Ok("There's no reminder to snooze: none has gone off since I started.".into()) };
+    let last = match it(Verb::Snooze, &state.reminders) {
+        It::Went(last) | It::Ahead(last) => last,
+        It::Cancelled(gone) => return Ok(format!("The reminder to {} was cancelled, so there's nothing to snooze.", gone.text.trim_end_matches('.'))),
+        It::Nothing => return Ok("There's no reminder to snooze: none has gone off since I started.".into()),
+    };
     again_at(state, &last, time::now() + Duration::minutes(minutes)).await?;
     let more = snoozed_again(count_snooze(&last.text)).unwrap_or_default();
     Ok(format!("Snoozed. I'll remind you to {} again in {minutes} minute{}.{more}", last.text.trim_end_matches('.'), if minutes == 1 { "" } else { "s" }))
@@ -247,7 +260,11 @@ pub async fn snooze(state: &AppState, minutes: Option<i64>) -> Result<String> {
 
 /// "Move it to tomorrow": the reminder that went off comes back at `TOMORROW_HOUR` tomorrow.
 pub async fn to_tomorrow(state: &AppState) -> Result<String> {
-    let Some(last) = state.reminders.last_fired() else { return Ok("There's no reminder to move: none has gone off since I started.".into()) };
+    let last = match it(Verb::Tomorrow, &state.reminders) {
+        It::Went(last) | It::Ahead(last) => last,
+        It::Cancelled(gone) => return Ok(format!("The reminder to {} was cancelled, so there's nothing to move.", gone.text.trim_end_matches('.'))),
+        It::Nothing => return Ok("There's no reminder to move: none has gone off since I started.".into()),
+    };
     let day = chrono::Local::now().date_naive().succ_opt().unwrap_or_default();
     let Some(at) = day.and_hms_opt(TOMORROW_HOUR, 0, 0).and_then(|t| t.and_local_timezone(chrono::Local).earliest()) else { return Ok("I couldn't work out tomorrow morning's time.".into()) };
     again_at(state, &last, at.with_timezone(&chrono::Utc)).await?;
@@ -260,8 +277,8 @@ async fn again_at(state: &AppState, last: &Reminder, at: chrono::DateTime<chrono
     let memory = state.memory_for(&keeper)?;
     let again = Reminder::new(&last.text, &time::iso(at), &time::now_iso()).repeating("", &keeper.id);
     memory.write(&again).await;
-    // The moved one is "it" now: "move it to 5" or "cancel it" next acts on it, not the old time.
-    super::recent::note_set(&again);
+    // The moved or snoozed one is "it" now: "move it to 5" or "cancel it" next acts on it.
+    state.reminders.note_set(&again);
     state.reminders.schedule(again);
     Ok(())
 }
