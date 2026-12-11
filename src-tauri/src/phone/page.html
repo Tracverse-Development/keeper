@@ -95,13 +95,14 @@
   }
   api('/api/hello').then((h) => { document.getElementById('name').textContent = h.name; bubble('them', 'Hello, I’m ' + h.name + '. What can I do for you?'); })
     .catch((e) => bubble('err', e.message));
-  // A plan to approve: its steps, then Approve / Don't (the keeper acts only after Approve).
+  // A plan to approve: its steps, then Approve / Don't (the keeper acts only after Approve); a
+  // Keep-these card (facts that came from what the keeper read) says Keep them / Don't keep.
   function planButtons(el, plan) {
     const list = document.createElement('ol'); list.className = 'steps';
     for (const s of plan.steps) { const li = document.createElement('li'); li.textContent = s.action + ' ' + s.target; list.appendChild(li); }
     const row = document.createElement('div'); row.className = 'plan';
-    const yes = document.createElement('button'); yes.textContent = 'Approve and do it';
-    const no = document.createElement('button'); no.textContent = 'Don\u2019t'; no.className = 'no';
+    const yes = document.createElement('button'); yes.textContent = plan.keep ? 'Keep them' : 'Approve and do it';
+    const no = document.createElement('button'); no.textContent = plan.keep ? 'Don\u2019t keep' : 'Don\u2019t'; no.className = 'no';
     const decide = async (approve) => {
       yes.disabled = no.disabled = true; orb.classList.add('busy');
       try { show(await api('/api/plan', { token: plan.token, approve })); }

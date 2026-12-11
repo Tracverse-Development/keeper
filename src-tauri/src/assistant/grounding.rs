@@ -52,10 +52,10 @@ pub fn forget_asked_by_the_person(what: &str, said: &str) -> bool {
     meaning_words(what).iter().any(|w| said_word(w, &said))
 }
 
-/// The note added to the reply for facts that were not kept, so nothing is dropped silently.
+/// The note added to the reply for facts waiting on the Keep-these card (`approval::offer_facts`).
 pub fn not_kept_note(dropped: &[String]) -> Option<String> {
     let first = dropped.first()?;
-    Some(format!("(I didn't keep \u{201c}{first}\u{201d}{} as something about you: it came from what I read, not from you. If it's true, tell me and I'll remember it.)", if dropped.len() > 1 { format!(" and {} more", dropped.len() - 1) } else { String::new() }))
+    Some(format!("(I haven't kept \u{201c}{first}\u{201d}{} as something about you yet: it came from what I read, not from you. Approve it on the card if it's true.)", if dropped.len() > 1 { format!(" and {} more", dropped.len() - 1) } else { String::new() }))
 }
 
 #[cfg(test)]
@@ -103,6 +103,6 @@ mod tests {
     fn the_note_names_what_was_not_kept() {
         assert_eq!(not_kept_note(&[]), None);
         let note = not_kept_note(&["Your doctor is Dr Kline".into(), "x".into()]).unwrap();
-        assert!(note.contains("Dr Kline") && note.contains("and 1 more") && note.contains("tell me"), "{note}");
+        assert!(note.contains("Dr Kline") && note.contains("and 1 more") && note.contains("on the card"), "{note}");
     }
 }

@@ -8,6 +8,14 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Added
+- **"Keep these?" for facts from something your keeper read.** When you ask your keeper to remember what's in a file or a page, the facts it found now come up on a card: press Keep them and they're remembered as things about you, or Don't keep and they're not. Nothing from what was read is kept without that press (DESK-GROUND-001).
+
+### Changed
+- The check before every commit names any failing core test instead of only counting it.
+
 ## [0.30.0] - 2026-12-11
 
 ### Security

@@ -32,6 +32,9 @@ pub struct PendingPlan {
     /// A change to a connected service (`connectors::change`): Approve makes exactly this call
     /// instead of running an acting turn.
     pub change: Option<crate::connectors::change::Change>,
+    /// Facts the keeper took from what it READ, not from the person (`grounding`): Approve keeps
+    /// exactly these, and the person's approval is their grounding (DESK-GROUND-001).
+    pub facts: Vec<crate::memory::Fact>,
 }
 
 #[derive(Default)]
@@ -164,7 +167,7 @@ pub(super) async fn plan(state: &AppState, keeper: &KeeperProfile, ctx: &Context
     if keeper.brain == "claude" {
         crate::brain::engines::claude::warm_up(&Context { may_act: true, guard: None, ..ctx.clone() }, &keeper.model);
     }
-    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: keeper.role.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone(), change: None });
+    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: keeper.role.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone(), change: None, facts: Vec::new() });
     let panel = Panel::Approval { id: format!("plan-{token}"), title: "My plan".into(), summary: summary.clone(), steps, token };
     Answer { thought: Thought { reply: summary, core_panels: vec![panel], ..Thought::default() }, mind: MindUsed { label: format!("{} (plan)", mind.label), ..mind }, cached: false, switched: None }
 }
@@ -188,9 +191,32 @@ pub(super) fn offer_change(state: &AppState, keeper: &KeeperProfile, ctx: &Conte
         answer.thought.reply = "Here's the change. Approve it and I'll make it.".into();
     }
     let summary = answer.thought.reply.clone();
-    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: ctx.job.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone(), change: Some(change) });
+    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: ctx.job.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone(), change: Some(change), facts: Vec::new() });
     answer.thought.core_panels.push(Panel::Approval { id: format!("change-{token}"), title, summary, steps, token });
     answer
+}
+
+/// The "Keep these?" card for facts that came from what a turn read (`grounding`): kept under a
+/// token until the person approves or declines.
+pub(super) fn offer_facts(plans: &Plans, keeper: &KeeperProfile, chat: &str, said: &str, facts: Vec<crate::memory::Fact>) -> Panel {
+    let steps: Vec<PlanStep> = facts.iter().map(|f| PlanStep { action: "remember".into(), target: f.text.clone(), detail: None }).collect();
+    let summary = if facts.len() == 1 { "This came from what I read, not from you. Keep it as something about you?" } else { "These came from what I read, not from you. Keep them as things about you?" };
+    let token = plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: keeper.role.clone(), chat: chat.to_string(), said: said.to_string(), steps: steps.clone(), change: None, facts });
+    Panel::Approval { id: format!("keep-{token}"), title: "Keep these?".into(), summary: summary.into(), steps, token }
+}
+
+/// Keep the facts the person approved (a newer fact replaces the older one about the same thing,
+/// as on any turn), record it, and have the keeper say so in a sentence.
+async fn keep_facts(app: &AppHandle, state: &AppState, memory: &crate::memory::Memory, keeper: &KeeperProfile, plan: &PendingPlan) -> Result<TurnResult> {
+    for fact in &plan.facts {
+        memory.replace_stale(fact).await;
+        memory.write(fact).await;
+    }
+    let what: Vec<&str> = plan.facts.iter().map(|f| f.text.as_str()).collect();
+    let record = ActionRecord::new("facts-kept", &plan.said, &what.join("; "), true, &time::now_iso(), "");
+    memory.write(&record).await;
+    let said = format!("(I approved keeping these as things about me, and Keeper has saved them already: {}. Don't put them in \"remember\" again. Tell me in one short sentence that you'll remember them.)", what.join("; "));
+    turn::turn(app, memory, state, keeper, &plan.chat, &said, None, None, true).await
 }
 
 /// Make an approved change, record it, and have the keeper say how it went (a talking turn: the
@@ -249,6 +275,9 @@ pub async fn decide(app: &AppHandle, state: &AppState, token: &str, approve: boo
     let keeper = state.keeper_or_active(&plan.keeper)?;
     let memory = state.memory_for(&keeper)?;
     let keeper = crate::kernel::settings::KeeperProfile { role: plan.mode.clone(), ..keeper };
+    if approve && !plan.facts.is_empty() {
+        return keep_facts(app, state, &memory, &keeper, &plan).await;
+    }
     if let (true, Some(change)) = (approve, plan.change.as_ref()) {
         return make_change(app, state, &memory, &keeper, &plan, change).await;
     }
@@ -256,7 +285,7 @@ pub async fn decide(app: &AppHandle, state: &AppState, token: &str, approve: boo
         let said = format!("{}{}", plan.said, mandate(&plan.steps));
         return turn::turn(app, &memory, state, &keeper, &plan.chat, &said, Some(&plan.steps), None, true).await;
     }
-    let (kind, words) = if plan.change.is_some() { ("change-denied", "change") } else { ("plan-denied", "plan") };
+    let (kind, words) = if !plan.facts.is_empty() { ("facts-declined", "suggestion to keep those facts") } else if plan.change.is_some() { ("change-denied", "change") } else { ("plan-denied", "plan") };
     let record = ActionRecord::new(kind, &plan.said, &format!("You said no to my {words}, so I didn't act."), true, &time::now_iso(), "");
     memory.write(&record).await;
     turn::turn(app, &memory, state, &keeper, &plan.chat, &format!("I said no to that {words}. Acknowledge briefly and don't do it."), None, None, true).await
@@ -273,7 +302,7 @@ mod tests {
         assert_eq!(steps.len(), 1);
         assert!(mandate(&steps).contains("1. move ~/Downloads/a.pdf (to Documents)"));
         let plans = Plans::default();
-        let t = plans.keep(PendingPlan { keeper: "k".into(), mode: "system".into(), chat: "c".into(), said: "s".into(), steps, change: None });
+        let t = plans.keep(PendingPlan { keeper: "k".into(), mode: "system".into(), chat: "c".into(), said: "s".into(), steps, change: None, facts: Vec::new() });
         assert_eq!(t.len(), 24);
         assert!(plans.take(&t).is_some() && plans.take(&t).is_none(), "a plan is used once");
         let look = |a: &str| PlanStep { action: a.into(), target: "~/Desktop".into(), detail: None };
@@ -288,5 +317,19 @@ mod tests {
         assert_eq!(super::opening_line("Which devices are on my network?"), "Let me look at your network.");
         assert_eq!(super::opening_line("What's in my Downloads?"), "Let me take a look.");
         assert!(!only_looks(&[look("look"), look("move")]), "any change needs approval");
+    }
+
+    // DESK-GROUND-001: facts taken from what was read wait on a Keep-these card, kept once.
+    #[test]
+    fn facts_from_what_was_read_wait_on_a_keep_card() {
+        let plans = Plans::default();
+        let keeper = KeeperProfile { id: "k".into(), role: "assistant".into(), ..KeeperProfile::default() };
+        let facts = vec![crate::memory::Fact::new("Your gym opens at 6 am", "schedule", "2026-12-11T00:00:00Z")];
+        let Panel::Approval { id, title, steps, token, .. } = offer_facts(&plans, &keeper, "chat-1", "Remember what matters in it.", facts) else { panic!("an approval card") };
+        assert!(id.starts_with("keep-") && title == "Keep these?", "{id} {title}");
+        assert_eq!((steps[0].action.as_str(), steps[0].target.as_str()), ("remember", "Your gym opens at 6 am"));
+        let pending = plans.take(&token).expect("kept under its token");
+        assert_eq!((pending.facts.len(), pending.chat.as_str(), pending.change.is_none()), (1, "chat-1", true));
+        assert!(plans.take(&token).is_none(), "approved once only");
     }
 }

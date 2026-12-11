@@ -11,3 +11,12 @@ const DESTRUCTIVE = /\b(delet(e|es|ed|ing)|remov(e|es|ed|ing)|overwrit(e|es|ing|
 export function isDestructive(action: string, detail = ''): boolean {
   return DESTRUCTIVE.test(action) || /\bmove[sd]? to (the )?(trash|bin)\b/i.test(`${action} ${detail}`);
 }
+
+/** What an approval card's buttons and result say: a "Keep these?" card (id `keep-…`, facts that
+ * came from what the keeper read) keeps facts; every other card acts on the computer or a service. */
+export function approvalWords(id = ''): { go: string; deny: string; approved: string; denied: string } {
+  if (id.startsWith('keep-')) {
+    return { go: 'Keep them', deny: "Don't keep", approved: 'Kept. Your keeper will remember these.', denied: 'Not kept. Your keeper will not remember these.' };
+  }
+  return { go: 'Approve and do it', deny: "Don't", approved: 'Approved. The keeper is doing it now.', denied: 'Not done. Nothing on your computer was changed.' };
+}

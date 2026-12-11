@@ -218,6 +218,11 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     let stored_turn = Turn::id_for(&stored_said, &at);
     let mut learned = Vec::new();
     let (grounded, planted): (Vec<_>, Vec<_>) = thought.remember.iter().take(6).partition(|l| !read_outside || super::grounding::from_the_person(&l.text, said));
+    // Facts from what was read wait on a "Keep these?" card; the reply says so plainly.
+    let keep_card = (!planted.is_empty()).then(|| {
+        let facts = planted.iter().map(|l| Fact::new(&l.text, &l.category, &at).about(&l.about).learned_in(&mode_used).taught_in(&stored_turn, &chat)).collect();
+        super::approval::offer_facts(&state.plans, keeper, &chat, said, facts)
+    });
     if let Some(note) = super::grounding::not_kept_note(&planted.iter().map(|l| l.text.clone()).collect::<Vec<_>>()) {
         reply = format!("{reply}\n\n{note}");
     }
@@ -239,6 +244,7 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     // A text panel that only says the reply again is dropped (FIX-0035).
     let mut panels = crate::stage::without_echoes(&reply, crate::stage::read(&thought.panels));
     panels.extend(thought.core_panels.iter().cloned());
+    panels.extend(keep_card);
     // What the abilities show (a draft, a video, an agenda) follows the mind's own panels.
     panels.extend(outcomes.iter().flat_map(|o| o.panels.iter().cloned()));
     // A fresh visual answer is kept under its question; a lesson's cards are prepared next.

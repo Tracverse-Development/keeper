@@ -158,7 +158,7 @@ fn turn_answer(app: &AppHandle, said: &str, result: crate::kernel::Result<crate:
         Ok(result) => {
             let _ = app.emit(events::PHONE_TURN, json!({ "said": said, "result": &result }));
             let plan = result.panels.iter().find_map(|p| match p {
-                crate::stage::Panel::Approval { token, steps, .. } => Some(json!({ "token": token, "steps": steps })),
+                crate::stage::Panel::Approval { id, token, steps, .. } => Some(json!({ "token": token, "steps": steps, "keep": id.starts_with("keep-") })),
                 _ => None,
             });
             (200, json!({ "reply": result.reply, "mind": result.mind.label, "chat": result.chat, "panels": result.panels.len(), "panelSpecs": result.panels, "mode": result.mode, "switched": result.switched, "timings": result.timings, "plan": plan, "learned": result.learned.iter().map(|f| &f.text).collect::<Vec<_>>() }))

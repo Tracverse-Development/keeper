@@ -2,7 +2,7 @@
  * An approval panel: the keeper's PLAN before it acts on the computer. The summary, then numbered
  * steps (the action verb, the target as path breadcrumbs when it is a path, the detail), with
  * destructive steps (delete, remove, overwrite, move to trash, send, pay) in the danger colour.
- * "Approve and do it" / "Don't" report `{ type: 'approve' | 'deny', token }` once; then the
+ * "Approve and do it" / "Don't" (or, on a Keep-these card, "Keep them" / "Don't keep": `approvalWords`) report `{ type: 'approve' | 'deny', token }` once; then the
  * buttons lock and the panel shows the choice.
  */
 import { useState } from 'react';
@@ -10,12 +10,13 @@ import { useState } from 'react';
 import { detailKind } from '../activity.ts';
 import { Breadcrumbs } from '../Breadcrumbs.tsx';
 import { Icon } from '../icons.tsx';
-import { isDestructive } from '../plan.ts';
+import { approvalWords, isDestructive } from '../plan.ts';
 import { stagger } from '../stagger.ts';
 import type { ActingPanelProps } from './panel-props.ts';
 
 export function ApprovalPanel({ panel, onAction }: ActingPanelProps<'approval'>) {
   const [choice, setChoice] = useState<'approve' | 'deny' | null>(null);
+  const words = approvalWords(panel.id);
   const risky = panel.steps.filter((s) => isDestructive(s.action, s.detail)).length;
   const choose = (type: 'approve' | 'deny') => {
     if (choice) return;
@@ -49,13 +50,13 @@ export function ApprovalPanel({ panel, onAction }: ActingPanelProps<'approval'>)
       {choice ? (
         <p className={`approval-result is-${choice}`} role="status">
           <Icon name={choice === 'approve' ? 'shield' : 'cross'} size={17} />
-          {choice === 'approve' ? 'Approved. The keeper is doing it now.' : 'Not done. Nothing on your computer was changed.'}
+          {choice === 'approve' ? words.approved : words.denied}
         </p>
       ) : (
         <div className="approval-actions">
-          <button type="button" className="btn approval-deny" onClick={() => choose('deny')}>Don't</button>
+          <button type="button" className="btn approval-deny" onClick={() => choose('deny')}>{words.deny}</button>
           <button type="button" className={risky ? 'btn btn-primary approval-go is-risky' : 'btn btn-primary approval-go'} onClick={() => choose('approve')}>
-            <Icon name="check" size={16} /> Approve and do it
+            <Icon name="check" size={16} /> {words.go}
           </button>
         </div>
       )}
