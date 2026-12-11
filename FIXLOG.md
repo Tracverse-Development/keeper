@@ -809,3 +809,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `clock.rs` test `clock_a_reminder_moved_to_its_own_time_is_already_set` (same words and time are the same id; a minute later is a real move).
 - **Evidence:** cargo test reminders clock 29 passed; scripts/check.sh in the commit.
 
+### FIX-0101 — Codex, Gemini, Hermes and Ollama failures showed their raw error text in the fallback note (2026-12-11)
+- **Area:** Brain engines (`brain/engines/codex.rs`, `gemini.rs`, `hermes.rs`, `ollama.rs`, `cli.rs`; `claude_failure.rs` became `failure.rs`; loop gap G35.3, node N8; follows FIX-0099)
+- **Symptom:** when another engine failed, the note under the built-in mind's answer carried its raw text: Gemini's and Hermes's last stderr line (a stack trace, a path), Codex's error event, Ollama's `reqwest` error with its URL ("error sending request for url (http://127.0.0.1:11434/api/chat)"), and a program that could not start showed its full path and the OS error.
+- **Root cause:** FIX-0099 gave Claude Code plain words; the other engines each passed their raw message straight into `DeskError::Brain`.
+- **Fix:** one mapping, `failure.rs`: `words(engine, raw)` names the engine and its own way back in (`codex login`, `gemini`, `hermes model`, `claude` then /login), a usage limit, busy, too many steps, too slow, or points to Settings, health; `from_raw` logs the raw text to Keeper's own log and returns the words; `from_ollama` says Ollama isn't running (a connect error), is too slow, or the words. `cli::spawn` names the program, not its path (path and OS error to the log); a message that could not be passed says so plainly.
+- **Guard:** `failure.rs` tests (run by the loop verifier's `engines` filter): each engine's words and sign-in hint; a Hermes stack trace never shown; Ollama's URL never shown; a missing program named without its path; a real connection to a closed port is a connect error that reads "isn't running".
+- **Evidence:** cargo test engines brain; scripts/check.sh in the commit.
+

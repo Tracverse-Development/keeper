@@ -120,8 +120,8 @@ pub fn read_line(line: &str, steps: &mut Vec<AgentStep>, result: &mut Option<Str
             }
             said_now
         }
-        // A failed run's result is the CLI's message, never an answer (`claude_failure`, FIX-0099).
-        "result" if super::claude_failure::failure_of(line).is_none() => {
+        // A failed run's result is the CLI's message, never an answer (`failure`, FIX-0099).
+        "result" if super::failure::failure_of(line).is_none() => {
             *result = v["result"].as_str().map(str::to_string);
             None
         }
@@ -147,7 +147,7 @@ pub async fn ask_json(system: &str, question: &str, model: &str) -> Result<serde
     }
     let text = envelope["result"].as_str().unwrap_or_default();
     if envelope["is_error"].as_bool().unwrap_or(false) {
-        return Err(DeskError::Brain(super::claude_failure::words(text)));
+        return Err(DeskError::Brain(super::failure::words("claude", text)));
     }
     let (start, end) = (text.find('{'), text.rfind('}'));
     match (start, end) {
@@ -226,7 +226,7 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
         if let Some(usd) = cost_of(line) {
             cost = Some(usd);
         }
-        if failed.is_none() { failed = super::claude_failure::failure_of(line); }
+        if failed.is_none() { failed = super::failure::failure_of(line); }
         if let Some(step) = read_line(line, &mut steps, &mut result) {
             progress(Progress::Step(&step));
             // Under an approved plan, the first tool call outside it stops Claude here.
@@ -241,7 +241,7 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
         return Ok(super::stopped_by_plan(&verdict, steps));
     }
     failed.map_or(Ok(()), |why| Err(DeskError::Brain(why)))?;
-    let text = result.ok_or_else(|| DeskError::Brain(if run.success { "Claude Code gave no answer".into() } else { super::claude_failure::from_stderr(&run.stderr) }))?;
+    let text = result.ok_or_else(|| DeskError::Brain(if run.success { "Claude Code gave no answer".into() } else { super::failure::from_raw("claude", &run.stderr) }))?;
     let mut thought = prompt::read(&text);
     thought.steps = steps;
     thought.cost_usd = cost;

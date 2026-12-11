@@ -34,11 +34,11 @@ pub async fn think(model: &str, ctx: &Context) -> Result<Thought> {
             { "role": "user", "content": prompt::turn_message(ctx) },
         ]
     });
-    let res = http().post(format!("{BASE}/api/chat")).json(&body).timeout(THINK_TIMEOUT).send().await.map_err(|e| DeskError::Brain(format!("Ollama: {e}")))?;
+    let res = http().post(format!("{BASE}/api/chat")).json(&body).timeout(THINK_TIMEOUT).send().await.map_err(|e| DeskError::Brain(super::failure::from_ollama(e.is_connect(), e.is_timeout(), &e.to_string())))?;
     if !res.status().is_success() {
-        return Err(DeskError::Brain(format!("Ollama answered {}", res.status())));
+        return Err(DeskError::Brain(super::failure::from_ollama(false, false, &format!("Ollama answered {}", res.status()))));
     }
-    let v: serde_json::Value = res.json().await.map_err(|e| DeskError::Brain(e.to_string()))?;
+    let v: serde_json::Value = res.json().await.map_err(|_| DeskError::Brain("The model on this Mac gave an answer I couldn't read. Try again.".into()))?;
     let content = v["message"]["content"].as_str().unwrap_or_default();
     Ok(prompt::read(content))
 }

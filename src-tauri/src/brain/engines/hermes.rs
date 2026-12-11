@@ -31,7 +31,7 @@ pub async fn think(ctx: &Context) -> Result<Thought> {
         return Err(DeskError::Brain("Hermes is installed but not connected to a model yet (run `hermes model`)".into()));
     }
     if !run.success {
-        return Err(DeskError::Brain(cli::short(all.lines().last().unwrap_or("Hermes failed"), 200)));
+        return Err(DeskError::Brain(super::failure::from_raw("hermes", &all)));
     }
     Ok(prompt::read(&run.stdout))
 }

@@ -91,7 +91,11 @@ pub fn spawn_with(program: &Path, args: &[String], cwd: &Path, stdin: bool, env:
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| DeskError::Brain(format!("could not start {}: {e}", program.display())))
+        .map_err(|e| {
+            // The person gets the program's name only; the path and the OS error go to Keeper's log.
+            crate::kernel::log::error("mind", &format!("could not start {}: {e}", program.display()));
+            DeskError::Brain(format!("{} could not be started. Settings, health shows whether it is set up.", program.file_name().map_or("The engine".into(), |n| n.to_string_lossy())))
+        })
 }
 
 /// Run `program args` in `cwd`; see `drive`.
@@ -108,7 +112,7 @@ pub async fn drive(mut child: Child, input: Option<String>, timeout: Duration, m
     if let Some(stdin) = child.stdin.take() {
         let mut stdin = stdin;
         if let Some(text) = input {
-            stdin.write_all(text.as_bytes()).await.map_err(|e| DeskError::Brain(format!("could not send the message: {e}")))?;
+            stdin.write_all(text.as_bytes()).await.map_err(|_| DeskError::Brain("The message could not be passed to the engine. Try again.".into()))?;
         }
         drop(stdin);
     }

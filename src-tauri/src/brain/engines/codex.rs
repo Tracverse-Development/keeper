@@ -72,7 +72,7 @@ pub async fn think(ctx: &Context, model: &str, progress: &(dyn Fn(Progress) + Sy
     if let Some(verdict) = ctx.guard.as_ref().and_then(|g| g.stopped()) {
         return Ok(super::stopped_by_plan(&verdict, steps));
     }
-    let text = message.ok_or_else(|| DeskError::Brain(error.unwrap_or_else(|| "Codex gave no answer".into())))?;
+    let text = message.ok_or_else(|| DeskError::Brain(error.map_or_else(|| "Codex gave no answer".into(), |e| super::failure::from_raw("codex", &e))))?;
     let mut thought = prompt::read(&text);
     thought.steps = steps;
     Ok(thought)

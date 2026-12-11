@@ -73,7 +73,7 @@ pub async fn think(ctx: &Context, model: &str) -> Result<Thought> {
     let child = cli::spawn_with(&run.program, &run.args, &cwd, false, &env)?;
     let done = cli::drive(child, None, timeout, |_| true).await?;
     if !done.success || done.stdout.trim().is_empty() {
-        return Err(DeskError::Brain(cli::short(&done.stderr, 200)));
+        return Err(DeskError::Brain(super::failure::from_raw("gemini", &done.stderr)));
     }
     Ok(prompt::read(&done.stdout))
 }
