@@ -203,6 +203,11 @@ mod tests {
         assert!(matches!(scene(g, "new"), SceneLookup::Miss), "an unknown question costs no query");
         assert!(matches!(scene(g, "old"), SceneLookup::OnDkg), "a scene kept earlier is fetched once");
         let kept = CachedScene { key: "new".into(), question: "q".into(), reply: "r".into(), panels: vec![], at: String::new() };
+        apply(g, HotChange::Scene(kept.clone()));
+        assert!(matches!(scene(g, "new"), SceneLookup::Hit(_)));
+        // DESK-ERASE-002: a forget drops every kept scene; one kept after it is found again.
+        apply(g, HotChange::DropScenes);
+        assert!(matches!(scene(g, "new"), SceneLookup::Miss), "no stale scene after a forget");
         apply(g, HotChange::Scene(kept));
         assert!(matches!(scene(g, "new"), SceneLookup::Hit(_)));
         assert!(matches!(scene("unloaded", "x"), SceneLookup::Unknown));

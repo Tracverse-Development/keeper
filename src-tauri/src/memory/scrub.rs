@@ -55,7 +55,15 @@ impl Memory {
     pub async fn forget_fact_id(&self, fact_id: &str) -> WriteReceipt {
         match self.facts().await.ok().and_then(|(facts, _)| facts.into_iter().find(|f| f.id == fact_id)) {
             Some(fact) => self.forget_fact(&fact).await,
-            None => self.erase_fact(fact_id).await,
+            // The fact could not be read (node error, or not written yet): erase it by id, and
+            // the scene cache goes all the same, since a lesson may have quoted it.
+            None => {
+                let receipt = self.erase_fact(fact_id).await;
+                if let Err(e) = self.drop_scenes().await {
+                    crate::kernel::log::error("memory", &format!("cached scenes were not erased after a forget: {e}"));
+                }
+                receipt
+            }
         }
     }
 
