@@ -720,3 +720,19 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `an_owed_erase_is_told_with_a_fix` (health, including the wording); the live `live_a_forget_while_the_node_is_down_holds_and_is_finished_later` now also forgets through a closed port, sees the erase owed, sees Finish now fail while unreachable and keep it owed, then finish it.
 - **Evidence:** the three live forget tests passed on the local node with KEEPER_HOME in a scratch folder (3 passed); full `scripts/check.sh` in the commit.
 
+### FIX-0090 — The release proof wrote its tests' files into this Mac's real Keeper folder, and ran for 18 minutes on a busy computer (2026-12-11)
+- **Area:** Release gate (`scripts/proof.sh`, `scripts/bench/load.py`)
+- **Symptom:** the 0.33.0 release gate failed in its proof: 8 of 22 live memory tests failed after 1,079 s at load average 47 to 100. One failure was `scrub.rs:221` "set KEEPER_HOME to a scratch folder", and `scene-marks.json` with two test keys had been written into `~/Library/Application Support/Keeper`, the real Keeper folder of the computer cutting the release.
+- **Root cause:** `proof.sh` ran the live tests with no `KEEPER_HOME`, so every test that keeps a small file (scene marks since FIX-0087, the write outbox, the log) used the real app folder; the node-down live test (FIX-0087) refuses that, which is what surfaced it. And the load check (G18.2) guarded only the smoke, which runs after the proof, so the proof's node reads timed out for the computer and read like a broken Keeper.
+- **Fix:** the proof gives its tests a fresh `mktemp -d` home, exported, removed on exit; and it runs `scripts/bench/load.py` first (refused in 0.04 s at load 27 instead of failing after 18 minutes). The test-only marks file was removed from the real folder (its two keys were both test graphs).
+- **Guard:** `scripts/bench/test_proof.py` (run by check.sh) fails if `proof.sh` no longer sets, exports and removes a scratch `KEEPER_HOME` or no longer checks the load, before the line that runs the tests.
+- **Evidence:** `bash scripts/proof.sh` at load 27 refused in 0.037 s with the load sentence; nothing was tagged by the failed gate (v0.33.0 absent locally and on origin).
+
+### FIX-0091 — Right after the log rolled, the support report showed almost nothing; one stray byte or one panic could silence the log (2026-12-11)
+- **Area:** Observability (`src-tauri/src/kernel/log.rs`, loop node N11)
+- **Symptom:** `tail` read only `keeper.log`, so after a roll to `keeper.log.1` the support report held one line; a byte that is not UTF-8 made `tail` empty; a panic while the log lock was held poisoned it and every later line was dropped; a missing app folder dropped the line; a new file was briefly created with the default mode before being made 0600.
+- **Root cause:** the log had one test, for `clean`; rolling, the mode and `tail` had never been exercised.
+- **Fix:** `write_in(dir, line)` takes a poisoned lock anyway (the guarded data is `()`), makes the folder, and opens owner-only (`OpenOptionsExt::mode(0o600)`); `tail_in(dir, n)` reads `keeper.log.1` then `keeper.log`, lossily. The public `error` and `tail` call them with the app home.
+- **Guard:** `the_log_rolls_past_one_mb_and_keeps_one_older_file`, `a_new_log_is_owner_only_and_its_folder_is_made`, `the_tail_is_the_last_lines_across_a_roll`, each in its own scratch folder (no `KEEPER_HOME`).
+- **Evidence:** `cargo test --lib -- kernel::log` 4 passed; full check.sh in the commit.
+

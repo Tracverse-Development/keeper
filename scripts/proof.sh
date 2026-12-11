@@ -12,7 +12,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/../src-tauri"
 [ -f "$HOME/.dkg/api.port" ] || { echo "proof: no memory node in ~/.dkg, so nothing can be proven"; exit 1; }
+# Refused on a busy computer before it starts, not after 18 minutes of node timeouts that read
+# like a broken Keeper (the 0.33.0 proof at load 47: FIX-0090).
+python3 ../scripts/bench/load.py
 out="$(mktemp)"
+# The tests keep their own small files (scene marks, the write outbox, the log) in a scratch
+# home, never this Mac's real Keeper folder: without it the 0.33.0 proof wrote test marks into
+# ~/Library/Application Support/Keeper (FIX-0090).
+KEEPER_HOME="$(mktemp -d)"
+export KEEPER_HOME
+trap 'rm -rf "$KEEPER_HOME"' EXIT
 # One at a time: the tests share scratch graphs. The two long benchmarks are not part of the gate.
 if ! cargo test --lib -- --ignored memory:: backup:: seasons:: --skip live_scale --skip live_bench --skip live_memory_meaning --test-threads=1 > "$out" 2>&1; then
   grep -E "^test |panicked|error" "$out" | tail -30
