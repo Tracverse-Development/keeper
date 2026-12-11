@@ -26,7 +26,8 @@ droplets); GitHub CI runs only the basic Linux checks on push (`.github/workflow
    Intel (voice helper included), signs the updater archives with `~/.tauri/umoja-desk-updater.key`,
    creates the draft release if needed, uploads the `.dmg`, `.app.tar.gz` and `.sig` files, merges both
    Macs into the draft's `latest.json` (the `darwin-<arch>` and `darwin-<arch>-app` entries both name
-   the new build), checks the platforms in `REQUIRE` are signed, and publishes.
+   the new build), checks the platforms in `REQUIRE` are signed, and publishes. With `NO_PUBLISH=1` it
+   does everything but publish, leaving the release a draft to check on GitHub first.
 4. Prove it: an installed older copy in a fresh VM updates itself:
    `bash scripts/update-proof.sh <previous> <new>` clones the test VM, wipes Keeper from it, installs the
    previous release from GitHub, opens it, and passes only when it has replaced itself with the new one
