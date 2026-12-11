@@ -713,9 +713,10 @@ Append-only memory of every solved bug: root cause and guard. Format:
 
 ### FIX-0089 — An erase a forget still owed was only written to the log, never told to the person (2026-12-11)
 - **Area:** Error handling (`src-tauri/src/health/mod.rs`, `src-tauri/src/memory/scrub.rs`, `src-tauri/src/memory/mod.rs`)
-- **Symptom:** when a forget couldn't reach the memory node, FIX-0087 kept the old answers from being shown and retried on the next read, but the person was never told an erase was still owed: it only appeared in Keeper's log (loop node N8; the window already showed a node that is down and writes waiting, not this).
+- **Symptom:** when a forget couldn't reach the memory node, FIX-0087 kept the old answers from being shown and retried when Keeper next read that keeper's memory (a cold hot-memory load), but the person was never told an erase was still owed: it only appeared in Keeper's log (loop node N8; the window already showed a node that is down and writes waiting, not this).
 - **Root cause:** the owed state (`scene_marks` pending) had no reader outside `memory`.
 - **Fix:** a Settings health check "Forgetting" (`owed_erase_check`, pure) warns when any keeper owes an erase, naming the keepers, with "Finish now"; `health_fix("erase")` runs `Memory::finish_erase` for each owing keeper (one per place), which returns the error when the node still can't be reached, so the person sees why. `finish_owed_erase` (the automatic retry) uses it too. Read through `memory::erase_owed`.
-- **Guard:** `an_owed_erase_is_told_with_a_fix` (health); the live `live_a_forget_while_the_node_is_down_holds_and_is_finished_later` now also forgets through a closed port, sees the erase owed, sees Finish now fail while unreachable and keep it owed, then finish it.
+- **Review follow-up:** the first wording promised the erase "the next time the memory node answers"; the retry runs only when Keeper next loads that memory, so it now says so; Finish now tries every owing keeper before telling the first failure.
+- **Guard:** `an_owed_erase_is_told_with_a_fix` (health, including the wording); the live `live_a_forget_while_the_node_is_down_holds_and_is_finished_later` now also forgets through a closed port, sees the erase owed, sees Finish now fail while unreachable and keep it owed, then finish it.
 - **Evidence:** the three live forget tests passed on the local node with KEEPER_HOME in a scratch folder (3 passed); full `scripts/check.sh` in the commit.
 

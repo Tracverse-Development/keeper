@@ -98,7 +98,7 @@ fn owed_erase_check(keepers: &[String]) -> Option<Check> {
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     };
-    Some(check("erase", "Forgetting", Level::Warn, format!("Something you asked {names} to forget is still on the memory node, which couldn't be reached then. It is never shown, and it is erased the next time the memory node answers."), Some("Finish now")))
+    Some(check("erase", "Forgetting", Level::Warn, format!("Something you asked {names} to forget is still on the memory node, which couldn't be reached then. It is never shown, and it is erased the next time Keeper reads that memory, or now with Finish now."), Some("Finish now")))
 }
 
 async fn mind(state: &AppState) -> Check {
@@ -184,8 +184,15 @@ pub async fn health_fix(app: AppHandle, state: State<'_, AppState>, id: String) 
         }
         "waiting" => crate::memory::outbox::flush(&state.client()?).await,
         "erase" => {
+            // Every owing keeper is tried; the first failure is then told.
+            let mut failed = None;
             for keeper in owing_erase(&state) {
-                state.memory_for(&keeper)?.finish_erase().await?;
+                if let Err(e) = state.memory_for(&keeper)?.finish_erase().await {
+                    failed.get_or_insert(e);
+                }
+            }
+            if let Some(e) = failed {
+                return Err(e);
             }
         }
         "mind" => crate::brain::engines::setup::engine_sign_in("claude".into()).await?,
@@ -256,6 +263,8 @@ mod tests {
         let one = owed_erase_check(&["Maya".into()]).expect("owed");
         assert_eq!((one.id, one.level, one.fix), ("erase", Level::Warn, Some("Finish now")));
         assert!(one.detail.starts_with("Something you asked Maya to forget"), "{}", one.detail);
+        // It promises only what happens: the retry runs when Keeper next reads that memory.
+        assert!(one.detail.contains("the next time Keeper reads that memory, or now with Finish now"), "{}", one.detail);
         let three = owed_erase_check(&["Maya".into(), "Ada".into(), "Kofi".into()]).expect("owed");
         assert!(three.detail.contains("Maya, Ada and Kofi"), "{}", three.detail);
     }
