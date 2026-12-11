@@ -23,7 +23,7 @@ async fn live_scene_cache_round_trip() {
     let question = format!("Explain the number {} visually", crate::kernel::time::now_iso());
     assert!(memory.cached_scene(&question).await.unwrap().is_none());
     let panels = crate::stage::read(&serde_json::json!([{"kind": "text", "title": "Cached", "body": "from the graph"}]));
-    memory.cache_scene(&question, "Here it is.", &panels).await;
+    memory.cache_scene(&question, "Here it is.", &panels, &crate::kernel::time::now_iso()).await;
     let started = std::time::Instant::now();
     let back = memory.cached_scene(&format!("  {}?", question.to_uppercase())).await.unwrap().expect("cached scene");
     println!("cache hit in {} ms", started.elapsed().as_millis());

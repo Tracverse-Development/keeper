@@ -138,7 +138,7 @@ impl Memory {
         // Hot memory knows every key kept in this graph: a new question costs no query.
         match super::hot::scene(self.hot_key(), &k) {
             super::hot::SceneLookup::Miss => return Ok(None),
-            super::hot::SceneLookup::Hit(scene) => return Ok(Some(scene)),
+            super::hot::SceneLookup::Hit(scene) => return Ok((!super::scene_marks::stale(self.hot_key(), &scene.at)).then_some(scene)),
             super::hot::SceneLookup::OnDkg | super::hot::SceneLookup::Unknown => {}
         }
         let sparql = format!(
@@ -150,6 +150,8 @@ impl Memory {
             let panels = serde_json::from_str::<serde_json::Value>(r.get("panels")?).ok().map(|v| crate::stage::read(&v))?;
             (!panels.is_empty()).then(|| CachedScene { key: k.clone(), question: question.to_string(), reply: r.get("replied").cloned().unwrap_or_default(), panels, at: r.get("at").cloned().unwrap_or_default() })
         });
+        // A scene made before the last forget is never served, though the node still holds it.
+        let scene = scene.filter(|s| !super::scene_marks::stale(self.hot_key(), &s.at));
         if let Some(s) = &scene {
             super::hot::apply(self.hot_key(), super::hot::HotChange::Scene(s.clone()));
         }
@@ -162,9 +164,11 @@ impl Memory {
         self.client().query(self.place(), sparql, Layer::Working).await.ok().map(|rows| rows.into_iter().filter_map(|r| r.get("k").cloned()).collect())
     }
 
-    /// Keep a scene under its question.
-    pub async fn cache_scene(&self, question: &str, reply: &str, panels: &[Panel]) {
-        if let Some(scene) = CachedScene::new(question, reply, panels) {
+    /// Keep a scene under its question, dated `started`: when its making began, so a scene
+    /// made from facts read before a forget is no newer than that forget's mark.
+    pub async fn cache_scene(&self, question: &str, reply: &str, panels: &[Panel], started: &str) {
+        if let Some(mut scene) = CachedScene::new(question, reply, panels) {
+            scene.at = started.to_string();
             self.write(&scene).await;
         }
     }

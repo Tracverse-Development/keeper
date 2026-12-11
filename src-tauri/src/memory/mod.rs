@@ -19,6 +19,7 @@ pub mod queries;
 pub mod rank;
 pub mod records;
 pub mod scene_cache;
+mod scene_marks;
 mod scrub;
 pub use scrub::FORGOTTEN_TITLE;
 #[cfg(test)]
@@ -348,6 +349,7 @@ impl Memory {
 
     /// What recall needs, read from the DKG (fills hot memory).
     async fn load_hot(&self) -> Result<hot::Snapshot> {
+        self.finish_owed_erase().await;
         let ((facts, _), (recent, _), pinned, practice, scene_keys, streak) = tokio::try_join!(self.facts(), self.recent_turns(), async { Ok(self.pinned().await) }, async { Ok(self.practice().await) }, async { Ok(self.scene_keys().await) }, async { Ok(self.streak_from_dkg().await) })?;
         Ok(hot::Snapshot { facts, pinned, recent, practice, scene_keys, streak })
     }

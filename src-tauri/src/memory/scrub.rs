@@ -84,11 +84,25 @@ impl Memory {
     /// Erase every scene in the scene cache (DESK-ERASE-002): a lesson can quote a forgotten
     /// fact under any question's key, so none is kept. Hot memory forgets them first, so a failed
     /// discard can't serve a stale scene from memory.
+    /// A forget that couldn't reach the node left kept scenes there: erase them now that the
+    /// node is being read (DESK-ERASE-003). Costs nothing when no erase is owed.
+    pub(super) async fn finish_owed_erase(&self) {
+        if super::scene_marks::pending(self.hot_key()) {
+            if let Err(e) = self.drop_scenes().await {
+                crate::kernel::log::error("memory", &format!("cached scenes are still waiting to be erased: {e}"));
+            }
+        }
+    }
+
+    /// The local mark (`scene_marks`) is set first: if the node can't be reached, scenes left
+    /// there are still never served, and the next read of the node erases them (DESK-ERASE-003).
     async fn drop_scenes(&self) -> Result<()> {
+        super::scene_marks::clear(self.hot_key());
         super::hot::apply(self.hot_key(), super::hot::HotChange::DropScenes);
         for (name, _) in super::relocate::assets(self.client(), self.place()).await?.into_iter().filter(|(n, _)| n.starts_with(super::scene_cache::SCENE_PREFIX)) {
             self.client().discard(self.place(), &name).await?;
         }
+        super::scene_marks::settle(self.hot_key());
         Ok(())
     }
 }
@@ -176,6 +190,46 @@ mod tests {
         let chats = memory.chats().await.unwrap();
         assert_eq!(chats.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), [FORGOTTEN_TITLE], "the chat it named is renamed");
         assert!(memory.facts().await.unwrap().0.iter().all(|f| !f.text.contains("Maya")), "the fact is gone");
+    }
+
+    /// DESK-ERASE-003 on a real node: a forget made while the node can't be reached still stops
+    /// the kept scenes being served, and the next read of the node erases them. Run with
+    /// KEEPER_HOME set to a scratch folder (the mark file lives there).
+    #[tokio::test]
+    #[ignore]
+    async fn live_a_forget_while_the_node_is_down_holds_and_is_finished_later() {
+        use super::super::scene_cache::{key, CachedScene, SCENE_PREFIX};
+        use super::super::scene_marks;
+        assert!(std::env::var("KEEPER_HOME").is_ok(), "set KEEPER_HOME to a scratch folder");
+        let loc = node::locate(&dirs::home_dir().unwrap().join(".dkg")).expect("a DKG node in ~/.dkg");
+        let client = DkgClient::new(&loc);
+        let graph = format!("umoja-desk-markdown-{}", chrono::Utc::now().timestamp_millis());
+        client.ensure_graph(&graph, "scene mark test").await.unwrap();
+        client.ensure_sub_graph(&graph, "keeper-t").await.unwrap();
+        let place = Place::new(&graph, Some("keeper-t"));
+        let memory = Memory::at(client, place.clone());
+        let t1 = "2026-12-11T10:00:00Z";
+        let fact = Fact::new("Your cousin is Zed Orbit", "person", t1);
+        memory.write(&fact).await;
+        let asked = "Explain rainbows";
+        let panels: Vec<_> = serde_json::from_value::<crate::stage::Panel>(serde_json::json!({"kind": "text", "title": "t", "body": "b"})).ok().into_iter().collect();
+        memory.write(&CachedScene { key: key(asked), question: asked.into(), reply: "Zed Orbit's rainbow.".into(), panels, at: t1.into() }).await;
+        let scenes_on_node = |m: Memory| async move { super::super::relocate::assets(m.client(), m.place()).await.unwrap().into_iter().filter(|(n, _)| n.starts_with(SCENE_PREFIX)).count() };
+        assert_eq!(scenes_on_node(memory.clone()).await, 1);
+
+        // The node can't be reached: nothing listens on this port.
+        let down = Memory::at(DkgClient::new(&node::NodeLocation { port: 9, ..loc.clone() }), place);
+        down.forget_fact(&fact).await;
+        assert!(scene_marks::pending(memory.hot_key()), "the erase is still owed");
+        hot::clear();
+        assert!(memory.cached_scene(asked).await.unwrap().is_none(), "never served, though the node still holds it");
+        assert_eq!(scenes_on_node(memory.clone()).await, 1, "still on the node");
+
+        // The next read of the node finishes the erase.
+        hot::clear();
+        memory.recall("hello", "c1", "assistant").await.unwrap();
+        assert_eq!(scenes_on_node(memory.clone()).await, 0, "erased once the node answered");
+        assert!(!scene_marks::pending(memory.hot_key()));
     }
 
     /// DESK-ERASE-002 on a real node: forgetting a fact erases the scene cached under the question

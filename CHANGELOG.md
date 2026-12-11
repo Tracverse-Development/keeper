@@ -11,7 +11,7 @@ refinements.
 ## [0.33.0] - 2026-12-11
 
 ### Fixed
-- **Forgetting goes further.** When you ask Keeper to forget something, Keeper's saved visual answers are erased too (any of them might mention it; they're made again when you next ask), and a question that teaches Keeper something is never saved that way. If the fact is older than Keeper's link to the chat it came from, Keeper says that chat may still mention it and that you can delete it (FIX-0086).
+- **Forgetting goes further.** When you ask Keeper to forget something, Keeper's saved visual answers are erased too (any of them might mention it; they're made again when you next ask), even if Keeper's memory couldn't be reached at that moment, and a question that teaches Keeper something is never saved that way. Backups no longer include saved visual answers. If the fact is older than Keeper's link to the chat it came from, Keeper says that chat may still mention it and that you can delete it (FIX-0086).
 - The release check no longer runs its live test on a computer too busy to answer in time, and says how busy the computer was when a step times out (FIX-0085).
 - **Clearer words when macOS stands in the way.** If you said no when macOS asked whether Keeper may control an app, Keeper now names the app and where to switch it on; if macOS's question went unanswered (it can hide behind other windows), Keeper says so and asks you to answer it. Setup now also asks about Notes, so "make a note" works straight away (FIX-0082).
 

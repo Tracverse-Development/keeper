@@ -53,7 +53,9 @@ pub async fn backup_save(state: State<'_, AppState>, passphrase: String) -> Resu
     let client = state.client()?;
     let mut keepers = Vec::new();
     for profile in state.settings().keepers {
-        let memory = relocate::export(&client, &crate::keepers::place_of(&profile)).await?;
+        let mut memory = relocate::export(&client, &crate::keepers::place_of(&profile)).await?;
+        // Kept lessons are only a cache, and may quote a fact since forgotten: never backed up.
+        memory.retain(|a| !a.name.starts_with(crate::memory::scene_cache::SCENE_PREFIX));
         keepers.push(KeeperBundle { profile, memory, from_graph: String::new() });
     }
     let kit = relocate::export(&client, &state.kit_place()).await?;
