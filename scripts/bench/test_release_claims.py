@@ -4,9 +4,10 @@ scripts/check.sh. The README once said CI builds, signs and publishes every plat
 Windows and Linux downloads; no release is built on GitHub (its workflow only runs the checks on
 Linux) and only Mac builds are released. The claim is also held to the workflows themselves.
 
-A tripwire, not a proof. Known limits: a sentence is judged by patterns (a builder word near a
-release verb), so a claim worded with a verb not in VERBS, or with the two more than 40
-characters apart, passes; "the GitHub releases …" reads as the noun (the release feed) and
+A tripwire, not a proof. Known limits: a sentence is judged by patterns (a builder word before a
+release verb, or a done-verb then "by/on/in" a builder), so a claim worded with a verb not in
+VERBS or DONE ("assembles", "deploys", "bundles"), or with the two more than 40 characters apart,
+passes; "the GitHub releases …" reads as the noun (the release feed) and
 passes; and a TRUE sentence such as "the check workflow builds the app on
 Linux" is flagged (say "runs the checks" instead). New wording that slips through: add it to
 test_reworded_promises_are_caught, then widen the pattern."""
@@ -19,11 +20,15 @@ READ = ['README.md', 'scripts/release.sh', 'scripts/release-mac.sh', 'docs/RELEA
 #: What a release promise does, and who would be doing it on GitHub.
 VERBS = (r"(builds?|built|compil\w*|signs?(?![- ]in)|signed|notari[sz]\w*|publish\w*|ships?|shipped|releases?|released"
          r"|produces?|uploads?|packages?|creates?|creates|triggers?)")
+DONE = r"(built|compiled|signed|notari[sz]ed|published|shipped|released|produced|uploaded|packaged|created)"
 BUILDERS = r"(\bCI\b|GitHub(?:'s)?|\brunners?\b|\bworkflows?\b|\bActions\b|\bpipeline\b)"
 #: A sentence that says CI or GitHub builds, signs or publishes, or offers a Windows/Linux file.
 FORBIDDEN = [
     re.compile(BUILDERS + r"[^.]{0,40}\b" + VERBS + r"\b", re.I),
-    (OFFERS := re.compile(r'\b(Windows|Linux)\b[^.]{0,40}\b(downloads?|installers?|setup)\b', re.I)),
+    # The passive, verb first: "built and signed on GitHub's servers", "published by CI".
+    re.compile(r"\b" + DONE + r"\b[^.]{0,40}\b(by|on|in)\b[^.]{0,10}" + BUILDERS, re.I),
+    (OFFERS := re.compile(r'\b(Windows|Linux)\b[^.]{0,40}\b(downloads?|installers?|setup|ships?)\b'
+                          r'|\b(downloads?|installers?)\b[^.]{0,20}\b(Windows|Linux)\b', re.I)),
     (FILE_NAMES := re.compile(r'\.(exe|msi|AppImage|deb)\b')),
     re.compile(r'\bautomatic(ally)? (built|signed|published|released|shipped)|(built|signed|published|released|shipped) automatically'
                r'|\bautomatically\b[^.]{0,20}\bon (GitHub|CI)\b', re.I),
@@ -88,7 +93,13 @@ class ReleaseClaimsTest(unittest.TestCase):
                       "GitHub's runners compile, sign and ship each version.",
                       'No release is built on GitHub, yet the runners create the DMG for every tag.',
                       'Each tag triggers the release automatically on GitHub.',
-                      'CI ships every release to users.']:
+                      'CI ships every release to users.',
+                      # Found by review of cfaa3a3: the passive, and an installer named after Windows.
+                      'The app is built by GitHub Actions.',
+                      'Each release is signed and published by CI.',
+                      "The Mac app is built and signed on GitHub's servers.",
+                      'Releases are built on GitHub.',
+                      'Installers for Windows ship on each tag.']:
             with self.subTest(claim=claim):
                 self.assertEqual(len(false_claims(claim)), 1, claim)
 
