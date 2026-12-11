@@ -8,6 +8,11 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Fixed
+- When your memory node is busy for a moment, making a new keeper's memory is tried once more instead of failing (FIX-0073).
+
 ## [0.25.0] - 2026-12-11
 
 Removing a keeper can take its memory with it.

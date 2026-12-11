@@ -132,7 +132,8 @@ def main():
     base, token = link_parts(link)
     chat, failed = '', 0
     # The phone link sealed end to end, with the page's own seal (scripts/bench/sealed.mjs).
-    sealed = subprocess.run(['node', str(Path(__file__).with_name('sealed.mjs')), link], capture_output=True, text=True, timeout=120)
+    # sealed.mjs bounds and names each of its own steps; this limit only catches a stuck node process.
+    sealed = subprocess.run(['node', str(Path(__file__).with_name('sealed.mjs')), link], capture_output=True, text=True, timeout=300)
     print(sealed.stdout.rstrip() or sealed.stderr.rstrip())
     failed += 1 if sealed.returncode else 0
     steps = [(s, w, (), p) for s, w, p in STEPS] if sys.argv[2:3] != ['model'] else MODEL_STEPS

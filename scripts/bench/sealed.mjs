@@ -12,15 +12,34 @@ const key = Seal.unb64(new URLSearchParams(fragment).get('k'));
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  sealed link: ${what}`); if (!ok) failed++; };
 
-const post = async (path, body) => {
-  const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+// Every request has its own time limit, so a stalled step is named instead of the whole run
+// hanging until smoke.py kills it (DESK-RELEASE-FLAKE-001).
+const send = async (path, body, seconds) => {
+  const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000) });
   return { status: r.status, wire: await r.json().catch(() => ({})) };
 };
+const post = (path, body, seconds = 45) => send(path, body, seconds).catch((e) => {
+  console.log(`FAIL  sealed link: ${path} gave no answer in ${seconds} s (${e.name})`);
+  process.exit(1);
+});
 
-const hello = await post('/api/hello', Seal.request(key, '/api/hello', {}));
+// The test copy may still be moving its memory at start: wait for a sealed hello to open (each
+// try sealed afresh, since a sealed request is accepted once), at most READY_SECONDS.
+const READY_SECONDS = 40;
+const ready = async () => {
+  const until = Date.now() + READY_SECONDS * 1000;
+  for (;;) {
+    const r = await send('/api/hello', Seal.request(key, '/api/hello', {}), 10).catch(() => null);
+    if ((r && r.status === 200) || Date.now() > until) return r;
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+};
+
+const hello = (await ready()) || { status: 0, wire: {} };   // never opened: the check below fails and says so
 const greeted = Seal.reply(key, '/api/hello', hello.wire);
 check(hello.status === 200 && greeted && typeof greeted.name === 'string', `hello opens (${greeted && greeted.name})`);
 check(!JSON.stringify(hello.wire).includes(greeted ? greeted.name : '?'), 'the reply on the wire holds nothing readable');
+if (!greeted) process.exit(1);   // the test copy never opened the link: the rest would only wait
 
 const body = Seal.request(key, '/api/turn', { text: 'Snooze' });
 const turned = await post('/api/turn', body);

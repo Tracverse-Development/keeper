@@ -80,11 +80,14 @@ impl DkgClient {
 
     async fn call(&self, method: reqwest::Method, path: &str, body: Option<serde_json::Value>, timeout: Duration) -> Result<serde_json::Value> {
         // A read the node could not answer this moment (not reachable, too slow, busy) is tried
-        // once more after a short pause; writes are never repeated here (the outbox owns them).
+        // once more after a short pause; writes are never repeated here (the outbox owns them),
+        // except creating a graph, which is safe to repeat: an existing graph is answered 409 and
+        // taken as made (DESK-RELEASE-FLAKE-001: a busy node refused one creation mid-run).
         let read = method == reqwest::Method::GET || path == "/api/query";
+        let repeatable = read || path == CREATE_GRAPH;
         let first = self.call_once(method.clone(), path, body.clone(), timeout).await;
         let result = match first {
-            Err(DeskError::Node(ref why)) if read && retryable(why) => {
+            Err(DeskError::Node(ref why)) if repeatable && retryable(why) => {
                 tokio::time::sleep(Duration::from_millis(RETRY_PAUSE_MS)).await;
                 self.call_once(method, path, body, timeout).await
             }
@@ -126,7 +129,7 @@ impl DkgClient {
     /// Create the curated memory graph; an existing graph with this id is fine (idempotent).
     pub async fn ensure_graph(&self, id: &str, name: &str) -> Result<String> {
         let body = json!({ "id": id, "name": name, "accessPolicy": 1 });
-        match self.call(reqwest::Method::POST, "/api/context-graph/create", Some(body), WRITE_TIMEOUT).await {
+        match self.call(reqwest::Method::POST, CREATE_GRAPH, Some(body), WRITE_TIMEOUT).await {
             Ok(v) => Ok(v["uri"].as_str().map(str::to_string).unwrap_or_else(|| format!("did:dkg:context-graph:{id}"))),
             // The node answers 409 for an existing graph (older nodes said so in a plain error).
             Err(DeskError::Exists(_)) => Ok(format!("did:dkg:context-graph:{id}")),
@@ -211,6 +214,9 @@ impl DkgClient {
             .collect())
     }
 }
+
+/// The node's path for creating a context graph (idempotent: an existing one answers 409).
+const CREATE_GRAPH: &str = "/api/context-graph/create";
 
 /// How long to wait before asking the node once more.
 const RETRY_PAUSE_MS: u64 = 400;
@@ -305,5 +311,25 @@ mod replace_tests {
         let seen: Vec<String> = paths.try_iter().collect();
         assert_eq!(seen, ["/api/knowledge-assets", "/api/knowledge-assets/desk-profile/wm/discard", "/api/knowledge-assets"]);
         assert!(result.is_ok(), "{result:?}");
+    }
+
+    // DESK-RELEASE-FLAKE-001: a node busy for a moment refused a graph creation and the run
+    // stopped. Creating a graph is idempotent, so a busy answer is tried once more.
+    #[tokio::test]
+    async fn a_busy_node_is_asked_once_more_to_create_a_graph() {
+        let (port, paths) = fake_node(vec![(503, r#"{"error":"busy"}"#), (200, r#"{"uri":"did:dkg:context-graph:g"}"#)]);
+        let client = super::DkgClient::new(&crate::dkg::node::NodeLocation { home: Default::default(), port, token: "t".into() });
+        let made = client.ensure_graph("g", "test").await;
+        assert_eq!(made.ok().as_deref(), Some("did:dkg:context-graph:g"));
+        assert_eq!(paths.try_iter().count(), 2, "asked twice");
+    }
+
+    // An ordinary write is never repeated here: the outbox owns writes, and a repeat could double one.
+    #[tokio::test]
+    async fn a_busy_node_is_not_asked_twice_to_write_an_asset() {
+        let (port, paths) = fake_node(vec![(503, r#"{"error":"busy"}"#)]);
+        let client = super::DkgClient::new(&crate::dkg::node::NodeLocation { home: Default::default(), port, token: "t".into() });
+        assert!(client.write_asset("g", "desk-fact-x", &[]).await.is_err());
+        assert_eq!(paths.try_iter().count(), 1, "asked once");
     }
 }
