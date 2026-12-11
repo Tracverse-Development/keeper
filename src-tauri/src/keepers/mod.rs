@@ -7,6 +7,7 @@
 //! the name back. Removing a keeper takes it off this computer's list; its graph stays on the
 //! node (DKG writes are additive; nothing here deletes graph data).
 
+pub mod erase;
 pub mod kit;
 pub mod kit_commands;
 pub mod loadout_commands;
