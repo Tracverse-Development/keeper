@@ -817,3 +817,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `failure.rs` tests (run by the loop verifier's `engines` filter): each engine's words and sign-in hint; a Hermes stack trace never shown; Ollama's URL never shown; a missing program named without its path; a real connection to a closed port is a connect error that reads "isn't running".
 - **Evidence:** cargo test engines brain; scripts/check.sh in the commit.
 
+
+### FIX-0102 — "Cancel it" then "move it" still treated the cancelled reminder as "it" (2026-12-11)
+- **Area:** reminders (`sdk/packs/reminders/recent.rs`, `actions.rs` settle_missed).
+- **Symptom:** after "remind me at 3 to stretch" and "cancel it", "move it to 3" answered "It's already set for then: I'll remind you to stretch at 3 PM", though nothing was set; "move it to 4" set the cancelled reminder again.
+- **Root cause:** "it" (`recent`) read the last reminder set (`LAST_SET`) for 15 minutes and never asked the clock whether it had been cancelled since.
+- **Fix:** `recent` (moved out of `actions.rs` into its own `recent.rs`) skips a reminder the clock says was cancelled, by id or with its keeper's whole set, so "move it" after "cancel it" says there is no reminder to move. The start-up pass for reminders missed while Keeper was closed also skips a cancelled one (it can run after the window is up), so a cancelled reminder is never said and never comes round again.
+- **Guard:** `clock_a_cancelled_reminder_is_no_longer_it` (run by the loop verifier's `clock` filter; fails without the fix). The start-up check has no unit test: it needs the app state and a node; it uses the same `was_cancelled` the firing path does.
+- **Evidence:** cargo test clock reminders cancel; scripts/check.sh in the commit.

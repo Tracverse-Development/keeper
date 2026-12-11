@@ -2,7 +2,7 @@
 //! snoozed once it has fired ("snooze", "snooze for 15 minutes"), and it can be deleted from the
 //! list (erased from the keeper's graph, and it will not fire). A reminder snoozed a second time
 //! offers to move it to tomorrow ("move it to tomorrow": 9 in the morning). "Move it to 3", "make
-//! it 4:30 pm" moves the reminder just set or just gone off (within `RECENT`) to that time.
+//! it 4:30 pm" moves the reminder just set or just gone off (`recent`) to that time.
 
 use std::sync::OnceLock;
 
@@ -124,6 +124,10 @@ pub async fn settle_missed(state: &AppState, keeper_id: &str, closed_at: Option<
             continue;
         }
         let past = Reminder { id: cell(r, "r").rsplit(':').next().unwrap_or_default().to_string(), text: cell(r, "text"), due_at: cell(r, "due"), at: cell(r, "at"), repeat: cell(r, "repeat"), keeper: keeper.id.clone() };
+        // Cancelled since launch (the startup pass can run after the window is up): never said, never round again.
+        if state.reminders.was_cancelled(&keeper.id, &past.id) {
+            continue;
+        }
         // Said only when it came due while Keeper was closed, within the last day.
         if closed_at.is_some_and(|c| was_missed(due, c, now)) {
             said.push(past.text.clone());
@@ -136,33 +140,6 @@ pub async fn settle_missed(state: &AppState, keeper_id: &str, closed_at: Option<
         }
     }
     said
-}
-
-/// How long "it" stays the reminder just set or just gone off.
-const RECENT: Duration = Duration::minutes(15);
-
-/// The reminder set last (`remind`), and when; "it" in "move it to 3".
-static LAST_SET: std::sync::LazyLock<std::sync::Mutex<Option<(Reminder, chrono::DateTime<chrono::Utc>)>>> = std::sync::LazyLock::new(Default::default);
-
-/// `remind` set this one: it is "it" for a while.
-pub fn note_set(reminder: &Reminder) {
-    if let Ok(mut last) = LAST_SET.lock() {
-        *last = Some((reminder.clone(), time::now()));
-    }
-}
-
-/// "It": the reminder set or gone off in the last `RECENT`, the newer of the two, and whether it
-/// is still set (true) or has gone off (false). None when neither happened lately.
-pub fn recent(clock: &super::Scheduler) -> Option<(Reminder, bool)> {
-    let now = time::now();
-    let set = LAST_SET.lock().ok().and_then(|l| l.clone()).filter(|(_, at)| now - *at < RECENT);
-    let fired = clock.last_fired().filter(|r| time::parse_iso(&r.due_at).is_some_and(|d| now - d < RECENT));
-    match (set, fired) {
-        (Some((s, _)), Some(f)) => Some(if time::parse_iso(&f.due_at) > time::parse_iso(&s.at) { (f, false) } else { (s, true) }),
-        (Some((s, _)), None) => Some((s, true)),
-        (None, Some(f)) => Some((f, false)),
-        (None, None) => None,
-    }
 }
 
 /// "move it to 3", "make it 4:30 pm", "change that to 17:00", "actually, 6pm": the hour and minute,
@@ -196,11 +173,11 @@ pub fn next_at(hour: u32, minute: u32, half: Option<&str>, now: chrono::DateTime
     times.first().copied()
 }
 
-/// "Move it to 3": the reminder set or gone off in the last `RECENT` (the newer of the two) is
+/// "Move it to 3": the reminder set or gone off lately (`recent::recent`, the newer of the two) is
 /// taken off the clock and out of memory, and set again at the new time.
 pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<String> {
     let now = time::now();
-    let Some((reminder, still_set)) = recent(&state.reminders) else {
+    let Some((reminder, still_set)) = super::recent::recent(&state.reminders) else {
         return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into());
     };
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
