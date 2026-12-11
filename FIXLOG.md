@@ -563,3 +563,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `connectors::tests::change_tests::a_change_to_an_event_names_it_as_the_calendar_gave_it_or_is_refused` (the keeper says Team lunch, the id is the board meeting's: the card says Board meeting and never Team lunch; an invented id is refused), `brain::engines::claude::tests::a_talking_turn_keeps_what_its_connector_calls_returned`.
 - **Evidence:** `scripts/check.sh` exit 0. Google's real `list_events` result shape is not yet seen on a real account: the reader takes any object with that `id`/`eventId` at any depth and its `summary`/`title` and `start.dateTime`/`start.date`/`startTime`, and falls back to the id-only card.
 
+### FIX-0071 — "Cancel the reminder" with no words saying which was not understood (2026-12-11)
+- **Area:** `src-tauri/src/sdk/packs/reminders/cancel.rs` (`CANCEL_IT`, `Pick`, `pick`, `remove`), `reminders/actions.rs` (`recent`, extracted in the commit before)
+- **Symptom (closes DESK-CANCEL-UNNAMED-001, found in the 0.22.1 VM round):** "cancel the reminder", "cancel that reminder", "never mind the reminder" went to the list of what Keeper can do, though "move it to 3" already knew which reminder "it" is.
+- **Root cause:** the cancel words required the reminder's own words ("the tomatoes reminder", "my reminder to call Maya"); nothing tied a bare "the reminder" to the one just set or just gone off.
+- **Fix:** `CANCEL_IT` matches the bare forms (cancel/delete/remove/clear/drop/forget/scrap or never mind + the/my/that/this + reminder) and `pick` decides: the reminder set or gone off in the last 15 minutes (`actions::recent`, the same choice "move it to 3" makes); one that went off and repeats is cancelled by its next time; one that went off and doesn't repeat is reported as already gone; with nothing recent, the only reminder ahead, or a "Which one?" list when there are several, or "You have no reminders coming up." "Cancel it" and "never mind" alone stay with the mind (they may be about something else).
+- **Guard:** `sdk::packs::reminders::cancel::tests::no_words_saying_which_means_the_one_just_set_or_gone_off` (words, and every branch of `pick`); `a_reminder_is_named_by_its_words` now also asserts "cancel it" and "never mind" are not taken.
+- **Evidence:** `scripts/check.sh` exit 0.
+

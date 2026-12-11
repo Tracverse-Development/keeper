@@ -8,6 +8,13 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Fixed
+- "Cancel the reminder", "cancel that reminder" and "never mind the reminder" now cancel the one
+  you just set or that just went off. With none of those, Keeper cancels the only reminder ahead,
+  or shows them all so you can pick (FIX-0071).
+
 ## [0.24.0] - 2026-12-11
 
 Your keeper can change your Google Calendar, one approved change at a time.
