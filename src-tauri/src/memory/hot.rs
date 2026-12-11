@@ -154,6 +154,15 @@ pub fn apply(graph: &str, change: HotChange) {
     }
 }
 
+/// Forget one graph's mirror (its memory was erased): the next recall reads the DKG again.
+pub fn drop_graph(graph: &str) {
+    if let Ok(mut pool) = HOT.lock() {
+        if let Some(p) = pool.as_mut() {
+            p.remove(graph);
+        }
+    }
+}
+
 /// Forget every mirror: the next recall reads the DKG again (after a backup is restored into
 /// the graphs; tests).
 pub fn clear() {

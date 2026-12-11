@@ -11,6 +11,7 @@ pub mod kit;
 pub mod kit_commands;
 pub mod loadout_commands;
 pub mod photo_commands;
+pub mod remove;
 pub mod season_commands;
 pub mod studio_commands;
 pub mod wardrobe_commands;
@@ -347,25 +348,6 @@ pub async fn keepers_update(app: AppHandle, state: State<'_, AppState>, id: Stri
     })?;
     state.refresh_voice_names();
     Ok(KeeperSaved { list: list(&state), announcement })
-}
-
-#[tauri::command]
-pub fn keepers_remove(state: State<'_, AppState>, id: String) -> Result<KeeperList> {
-    if state.settings().keepers.len() <= 1 {
-        return Err(DeskError::Invalid("Keep at least one keeper.".into()));
-    }
-    // Its personal pictures are personal data: they go with it.
-    for (kind, _) in kit::personal::KINDS {
-        kit::personal::remove(&id, kind)?;
-    }
-    state.update_settings(|s| {
-        s.keepers.retain(|k| k.id != id);
-        if s.active_keeper == id {
-            s.active_keeper = s.keepers.first().map(|k| k.id.clone()).unwrap_or_default();
-        }
-    })?;
-    state.refresh_voice_names();
-    Ok(list(&state))
 }
 
 #[cfg(test)]

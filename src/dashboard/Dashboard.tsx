@@ -386,7 +386,7 @@ export function Dashboard({ initial }: { initial: Settings }) {
           onClose={() => { setSettingsOpen(false); setSettingsFind(''); }}
           onSaved={setSettings}
           onKeeperChange={changeKeeper}
-          onRemoveKeeper={keepers.list && keepers.list.keepers.length > 1 ? () => keepers.remove(keeper.id).then(() => setSettingsOpen(false)) : undefined}
+          onRemoveKeeper={keepers.list && keepers.list.keepers.length > 1 ? (erase: boolean) => keepers.remove(keeper.id, erase).then(() => setSettingsOpen(false)) : undefined}
         />
         </Suspense>
       )}

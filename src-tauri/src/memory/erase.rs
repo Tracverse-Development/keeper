@@ -68,6 +68,47 @@ impl Memory {
         Ok(turns.len())
     }
 
+    /// Erase EVERYTHING this keeper remembers: every Working Memory asset at its place (and at
+    /// the old place a move left as a backup) is discarded by name, writes still waiting for the
+    /// node are dropped (they would bring words back), and recall forgets its mirror. The list
+    /// is the node's own (`relocate::assets`, what a backup reads), so nothing Keeper ever wrote
+    /// is missed by kind. `left` counts what is still there afterwards: 0 is the proof.
+    pub async fn erase_all(&self) -> Result<EraseReport> {
+        let mut report = EraseReport::default();
+        let places: Vec<&crate::dkg::Place> = std::iter::once(&self.place).chain(self.legacy.iter()).collect();
+        for place in &places {
+            report.dropped_waiting += super::outbox::drop_place(place);
+        }
+        for place in &places {
+            let Some(names) = self.listed(place).await? else { continue };
+            for (name, _) in names {
+                if self.client.discard(*place, &name).await.is_ok() {
+                    report.erased += 1;
+                }
+            }
+        }
+        hot::drop_graph(&self.graph);
+        for place in &places {
+            report.left += self.listed(place).await?.map_or(0, |n| n.len());
+        }
+        Ok(report)
+    }
+
+    /// The assets at `place`, or None when the place is a whole graph the node doesn't have. A
+    /// failure to list the keeper's own place is an error (nothing is reported erased unseen);
+    /// the old backup place is skipped when it can't be read.
+    async fn listed(&self, place: &crate::dkg::Place) -> Result<Option<Vec<(String, String)>>> {
+        let backup = *place != self.place;
+        if place.sub.is_none() && !self.client.has_graph(&place.graph).await.unwrap_or(false) {
+            return Ok(None);
+        }
+        match super::relocate::assets(&self.client, place).await {
+            Ok(names) => Ok(Some(names)),
+            Err(_) if backup => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Stop recalling a fact at once (hot memory); `erase_fact` then removes it from the node.
     pub fn forget_now(&self, fact_id: &str) {
         hot::apply(&self.graph, hot::HotChange::Retract(fact_id.to_string()));
@@ -87,6 +128,18 @@ impl Memory {
             Err(_) => self.write(&Retraction { fact_id: fact_id.to_string(), at: time::now_iso() }).await,
         }
     }
+}
+
+/// What erasing a whole memory did (`Memory::erase_all`).
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EraseReport {
+    /// Records discarded from the node.
+    pub erased: usize,
+    /// Writes that were still waiting to reach the node, dropped.
+    pub dropped_waiting: usize,
+    /// Records still on the node afterwards (0 when the erase is complete).
+    pub left: usize,
 }
 
 /// The facts `new` makes out of date: others in the same slot, in the same mode's memory.
@@ -153,4 +206,38 @@ mod live_tests {
         assert_eq!(gone.len(), 1, "named by its own words: that fact alone");
         assert!(crate::memory::rank::relevant(&facts, "where is home these days?", 1)[0].text.contains("Boston"), "found by meaning");
     }
+
+    /// The real node: erasing one keeper's memory leaves none of its records and touches no other
+    /// keeper's. `cargo test --lib live_erase_all -- --ignored --nocapture` (writes only to
+    /// `umoja-desk-erasetest-*`).
+    #[tokio::test]
+    #[ignore]
+    async fn live_erase_all_leaves_nothing_and_touches_no_other_keeper() {
+        let loc = node::locate(&dirs::home_dir().unwrap().join(".dkg")).expect("a DKG node in ~/.dkg");
+        let client = DkgClient::new(&loc);
+        let graph = format!("umoja-desk-erasetest-{}", chrono::Utc::now().timestamp_millis());
+        client.ensure_graph(&graph, "erase test").await.unwrap();
+        for sub in ["keeper-a", "keeper-b"] {
+            client.ensure_sub_graph(&graph, sub).await.unwrap();
+        }
+        let a = Memory::at(client.clone(), Place::new(&graph, Some("keeper-a")));
+        let b = Memory::at(client.clone(), Place::new(&graph, Some("keeper-b")));
+        let at = "2026-12-11T10:00:00Z";
+        for text in ["Your sister is Maya", "You live in Arima", "Your dog is Biscuit"] {
+            a.write(&Fact::new(text, "general", at)).await;
+        }
+        a.write(&crate::memory::Reminder::new("water the tomatoes", "2026-12-12T09:00:00Z", at)).await;
+        a.write(&crate::memory::ActionRecord::new("remind", "water the tomatoes", "set", true, at, "")).await;
+        b.write(&Fact::new("Your cat is Pepper", "general", at)).await;
+        let report = a.erase_all().await.unwrap();
+        println!("{report:?}");
+        assert_eq!(report.left, 0, "nothing of keeper A is left on the node");
+        assert!(report.erased >= 5, "every record written was erased");
+        crate::memory::hot::clear();
+        assert!(a.facts().await.unwrap().0.is_empty(), "keeper A recalls nothing");
+        let kept: Vec<String> = b.facts().await.unwrap().0.into_iter().map(|f| f.text).collect();
+        assert_eq!(kept, vec!["Your cat is Pepper".to_string()], "keeper B is untouched");
+        assert_eq!(a.erase_all().await.unwrap(), EraseReport::default(), "erasing again finds nothing");
+    }
 }
+

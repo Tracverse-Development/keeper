@@ -8,6 +8,15 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Changed
+- **Removing a keeper erases what it remembered.** Remove now asks first, and by default also
+  erases everything that keeper remembers (its facts, chats, reminders) from your memory node,
+  checking afterwards that nothing of it is left. If the node can't erase all of it, the keeper
+  stays and Keeper tells you why. Untick the box to remove the keeper but keep its memory on the
+  node, as before. Writes still waiting for the node are dropped too, so nothing comes back later.
+
 ## [0.24.1] - 2026-12-11
 
 "Cancel the reminder" knows which one you mean.

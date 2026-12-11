@@ -35,7 +35,8 @@ export function useKeepers() {
     reload: useCallback(() => core.keepers().then(take).catch((e) => setError(sentence(e))), []),
     activate: useCallback((id: string) => core.activateKeeper(id).then(take).catch(fail), []),
     create: useCallback((k: { name: string; skin: string; role: string; soul?: string }) => core.createKeeper(k).then(take).catch(fail), []),
-    remove: useCallback((id: string) => core.removeKeeper(id).then(take).catch(fail), []),
+    /** Remove a keeper (`erase`: its memory too); rejects with the reason it was kept, for the caller to show. */
+    remove: useCallback((id: string, erase: boolean) => core.removeKeeper(id, erase).then(take), []),
     /** Edit a keeper; resolves with what it says about the change (its new brain), if anything. */
     update: useCallback(
       (id: string, change: KeeperChange) =>

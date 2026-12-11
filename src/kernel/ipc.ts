@@ -98,7 +98,7 @@ export const core = {
   setLoadout: (keeper: string, mode: string, set: string | null) => invoke<KeeperList>('keeper_set_loadout', { keeper, mode, set }),
   /** Dress a keeper for the mode on screen; true when its outfit changed. */
   wearMode: (keeper: string, mode: string) => invoke<boolean>('keeper_wear_mode', { keeper, mode }),
-  removeKeeper: (id: string) => invoke<KeeperList>('keepers_remove', { id }),
+  removeKeeper: (id: string, erase: boolean) => invoke<KeeperList>('keepers_remove', { id, erase }),
   chats: (keeper?: string) => invoke<Chat[]>('chats_list', { keeper }),
   chatTurns: (chat: string, keeper?: string) => invoke<Turn[]>('chat_turns', { keeper, chat }),
   /** Rename and/or pin a chat (left out = unchanged), and search a keeper's conversations. */

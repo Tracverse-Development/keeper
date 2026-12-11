@@ -16,6 +16,7 @@ import { HealthSection } from './HealthSection';
 import { ReadingSection } from './ReadingSection';
 import { RemindersSection } from './RemindersSection';
 import { RemoveAppSection } from './RemoveAppSection';
+import { RemoveKeeperSection } from './RemoveKeeperSection';
 import { ShowingSection } from './ShowingSection';
 import { SpendingSection } from './SpendingSection';
 import { EnginePicker } from './EnginePicker';
@@ -41,7 +42,8 @@ interface Props {
   onSaved: (settings: Settings) => void;
   onKeeperChange: (change: KeeperChange) => void;
   /** Present when there is more than one keeper. */
-  onRemoveKeeper?: () => void;
+  /** Remove this keeper (`erase`: its memory too); rejects with the reason it was kept. */
+  onRemoveKeeper?: (erase: boolean) => Promise<unknown>;
   /** Open with this search already typed ("backup"), so the sheet lands on that section. */
   find?: string;
 }
@@ -186,14 +188,10 @@ export function SettingsSheet({ open, settings, keeper, kit, onKitChanged, onOpe
         {see.has('updates') && open && <UpdatesSection autoUpdate={settings.autoUpdate} onToggle={(autoUpdate) => save({ autoUpdate })} />}
 
         {see.has('remove') && <p className="eyebrow">Remove</p>}
-        {see.has('remove') && onRemoveKeeper && (
-          <button type="button" className="btn btn-ghost remove-keeper" onClick={onRemoveKeeper}>
-            Remove {keeper.name} from this computer
-          </button>
-        )}
+        {see.has('remove') && onRemoveKeeper && <RemoveKeeperSection key={keeper.id} name={keeper.name} onRemove={onRemoveKeeper} />}
         {see.has('remove') && (
           <p className="muted small">
-            Node folder <span className="mono selectable">{settings.nodeHome}</span>. Removing a keeper keeps its graph on the node.
+            Node folder <span className="mono selectable">{settings.nodeHome}</span>.
           </p>
         )}
         {see.has('remove') && <RemoveAppSection />}
