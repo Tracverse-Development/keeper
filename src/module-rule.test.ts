@@ -49,7 +49,9 @@ export function codeOnly(source: string): string {
       const stop = end < 0 ? source.length : end + 2;
       blank(i, stop);
       i = stop;
-    } else if (c === 'r' && /^r#*"/.test(source.slice(i, i + 8)) && !/\w/.test(source[i - 1] ?? '')) {
+    } else if (/^b?r#*"/.test(source.slice(i, i + 9)) && !/\w/.test(source[i - 1] ?? '')) {
+      // A raw string (r"…", r#"…"#) or raw byte string (br"…"): backslashes are not escapes.
+      if (c === 'b') i++;
       const hashes = source.slice(i + 1).match(/^#*/)![0];
       const end = source.indexOf(`"${hashes}`, i + 2 + hashes.length);
       const stop = end < 0 ? source.length : end + 1 + hashes.length;
@@ -99,12 +101,19 @@ export function usesIn(source: string): Set<string> {
   const code = withoutTests(source);
   const used = new Set<string>();
   for (const m of code.matchAll(/crate::(\w+)/g)) used.add(m[1]);
-  for (const m of code.matchAll(/crate::\{([^}]*)\}/g)) {
-    for (const part of m[1].split(',')) {
-      const name = part.trim().split(/::|\s/)[0];
-      if (/^\w+$/.test(name)) used.add(name);
+  // `crate::{a::{b, c}, d}`: the names at the list's own level, read to its matching brace.
+  for (let at = code.indexOf('crate::{'); at >= 0; at = code.indexOf('crate::{', at + 1)) {
+    let depth = 0;
+    let part = '';
+    for (let k = at + 'crate::'.length; k < code.length; k++) {
+      const c = code[k];
+      if (c === '{' && ++depth === 1) continue;
+      if (c === '}' && --depth === 0) { used.add(part.trim().split(/::|\s/)[0]); break; }
+      if (c === ',' && depth === 1) { used.add(part.trim().split(/::|\s/)[0]); part = ''; continue; }
+      if (depth === 1) part += c;
     }
   }
+  used.delete('');
   return used;
 }
 
@@ -157,5 +166,7 @@ test('the rule and the scanner really read something', () => {
   assert.deepEqual([...usesIn('use crate::{memory::Fact, brain};\nlet x = crate::dkg::y();\n// crate::voice\n#[cfg(test)]\nmod t { fn a() { crate::phone::x(); } }')].sort(), ['brain', 'dkg', 'memory']);
   assert.deepEqual([...usesIn('#[cfg(test)]\nmod tests;\nfn real() { crate::stage::x(); }\n#[cfg(test)]\n#[path = "a_tests.rs"]\nmod a;\nfn more() { crate::pim::y(); }')].sort(), ['pim', 'stage'], 'code after a test item is still read');
   assert.deepEqual([...usesIn('let s = "https://x { crate::voice";\nlet c = \'{\';\n#[cfg(test)]\nmod t { fn a() { let _ = "}"; crate::phone::x(); } }\nfn b() { crate::pim::y(); }')], ['pim'], 'strings and braces in them are not code');
+  assert.deepEqual([...usesIn('use crate::{memory::{Fact, Chat}, voice, pim};')].sort(), ['memory', 'pim', 'voice'], 'a nested list keeps the names after it');
+  assert.deepEqual([...usesIn('let p = br"C:\\";\nfn a() { crate::voice::x(); }')], ['voice'], 'a raw byte string ends at its quote');
   assert.ok(edges().size > 40, 'the core was scanned');
 });
