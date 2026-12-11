@@ -11,7 +11,7 @@ refinements.
 ## [0.34.0] - 2026-12-12
 
 ### Added
-- **Your keeper can read your Gmail.** In Assistant mode, with Gmail switched on in Settings, Connections, a keeper whose brain is Claude Code can search your mail and read a conversation to answer you ("did Sam write back?", "what did the school send this week?"), through your own Claude account. It only reads: it can't send, reply, draft, label or delete mail there, and it answers in its own words rather than repeating whole messages. What it read is used for that answer only: it isn't saved as a visual answer or turned into prepared cards. Writing an email still opens one in your mail app for you to send.
+- **Your keeper can read your Gmail.** In Assistant mode, with Gmail switched on in Settings, Connections, a keeper whose brain is Claude Code can search your mail and read a conversation to answer you ("did Sam write back?", "what did the school send this week?"), through your own Claude account. It only reads: it can't send, reply, draft, label or delete mail there, and it answers in its own words rather than repeating whole messages. What it read isn't saved as a visual answer or turned into prepared cards; only the keeper's reply is kept, as with any answer. Writing an email still opens one in your mail app for you to send.
 
 ### Fixed
 - **A reminder you cancel just as it comes due stays cancelled.** It could still go off if the cancel landed at that moment; and if it had already gone off, Keeper now says so instead of "I won't remind you". A repeating reminder cancelled while it is being said no longer comes round again, and moving one as it goes off no longer leaves the old time set too (FIX-0096).
