@@ -8,7 +8,7 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.30.0] - 2026-12-11
 
 ### Security
 - **What your keeper reads can no longer write its memory of you.** When a turn reads a file, a web page, the page in Keeper's browser or your calendar, a fact is kept only if it came from your own words; text in what was read can't plant a "fact" about you or make your keeper forget one. Anything not kept is named in the reply, so you can say it yourself if it's true (FIX-0079).
