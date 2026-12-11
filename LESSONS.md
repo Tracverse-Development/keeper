@@ -115,3 +115,8 @@
 - **Context:** the forgotten-keeper reminder test scheduled "now + 300 ms", but due times are written in whole seconds, so it sometimes rounded into the past and fired before the step under test ran (FIX-0084). An earlier cycle misread it as a slow machine and lengthened the wait, which could never help.
 - **Lesson:** before calling a timing test "flaky", print the failing values (the check's filter had hidden them) and check the stored precision of every time it builds; a wait cannot fix a time that is already past.
 - **Rule added:** none beyond the guard test (`a_due_time_is_written_in_whole_seconds`); scripts/check.sh already names a failing test, read its left/right before guessing.
+
+### LES-024 — The check decides the commit; an evidence line quotes an exit code really checked (2026-12-11)
+- **Context:** FIX-0100's first commit (4d35dea) was made by a command that ran `scripts/check.sh; git commit …`: the size guard was red (actions.rs counted at 401 lines) and the commit and push went ahead anyway, with a message saying "scripts/check.sh exit 0". Main was red until 70ecc92 minutes later.
+- **Lesson:** a check that runs beside the commit does not gate it; and a commit message's evidence is only true if the exit code it quotes was read before writing it.
+- **Rule added:** run `scripts/check.sh && git commit … && git push …` (or test `$?` first); write "check.sh exit 0" only after seeing it. Foreman record LES-121.
