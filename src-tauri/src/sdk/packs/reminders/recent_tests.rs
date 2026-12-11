@@ -42,6 +42,9 @@ fn clock_every_verb_means_the_right_reminder_in_every_state() {
         Row { state: "moved", set: Some((moved.clone(), set_at(0))), fired: None, cancelled: vec![ahead.id.clone()], expect: [It::Ahead(moved.clone()), It::Ahead(moved.clone()), It::Nothing, It::Nothing] },
         // Snoozed after it went off: cancel and move mean the snoozed one, snooze again the one that went.
         Row { state: "snoozed", set: Some((snoozed.clone(), set_at(0))), fired: Some(went.clone()), cancelled: vec![], expect: [It::Ahead(snoozed.clone()), It::Ahead(snoozed.clone()), It::Went(went.clone()), It::Went(went.clone())] },
+        // Went off, then cancelled (from the list): cancel and move still mean the one that went
+        // off; snooze and tomorrow say it was cancelled rather than bring it back.
+        Row { state: "fired, then cancelled", set: Some((went.clone(), set_at(10))), fired: Some(went.clone()), cancelled: vec![went.id.clone()], expect: [It::Went(went.clone()), It::Went(went.clone()), It::Cancelled(went.clone()), It::Cancelled(went.clone())] },
         Row { state: "set long ago", set: Some((ahead.clone(), set_at(20))), fired: None, cancelled: vec![], expect: [It::Nothing, It::Nothing, It::Nothing, It::Nothing] },
         Row { state: "went off long ago", set: None, fired: Some(old_fired.clone()), cancelled: vec![], expect: [It::Nothing, It::Nothing, It::Went(old_fired.clone()), It::Went(old_fired.clone())] },
         Row { state: "nothing", set: None, fired: None, cancelled: vec![], expect: [It::Nothing, It::Nothing, It::Nothing, It::Nothing] },
