@@ -8,7 +8,7 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.26.0] - 2026-12-11
 
 ### Added
 - **Erase a keeper's memory and keep the keeper** (Settings, Your data, Erase memory): everything it remembers (facts, chats, reminders, routines) is deleted from your memory node after you confirm, and it starts again with the same name, look and soul. Keeper checks that nothing is left, and says why if it couldn't erase all of it. Its reminders stop at once.
