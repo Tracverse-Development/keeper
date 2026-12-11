@@ -42,6 +42,11 @@ pub fn look_guard_hook() {
     brain::look_hook::run_hook();
 }
 
+/// `keeper --plan-guard <plan>`: refuse a tool call outside the approved plan before it runs.
+pub fn plan_guard_hook() {
+    brain::plan_hook::run_hook();
+}
+
 /// `keeper --change-guard`: allow only the approved change to a connected service (`connectors::change`).
 pub fn change_guard_hook() {
     connectors::change::run_hook();

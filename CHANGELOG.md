@@ -8,6 +8,11 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Fixed
+- **A plan you approved is now enforced before each step, not after.** With Claude Code as the brain and "Show me the plan first" on, every command is checked against the steps you approved before it runs, and one outside them is refused (it never runs), instead of Keeper stopping the run once it saw the command start (FIX-0077).
+
 ## [0.27.0] - 2026-12-11
 
 ### Changed

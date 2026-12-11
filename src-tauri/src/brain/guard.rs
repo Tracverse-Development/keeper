@@ -62,6 +62,8 @@ pub struct PlanGuard {
     home: PathBuf,
     /// Looking only: every call that is not a read is outside the plan (`read_only`).
     looking: bool,
+    /// The approved steps, as the person saw them (the plan hook judges by the same steps).
+    steps: Vec<PlanStep>,
     verdict: Mutex<Option<String>>,
 }
 
@@ -71,7 +73,7 @@ fn words(s: &str) -> impl Iterator<Item = &str> {
 
 impl PlanGuard {
     pub fn new(steps: &[PlanStep], home: &Path) -> PlanGuard {
-        let mut g = PlanGuard { roots: vec![], allows: vec![], home: home.to_path_buf(), looking: false, verdict: Mutex::new(None) };
+        let mut g = PlanGuard { roots: vec![], allows: vec![], home: home.to_path_buf(), looking: false, steps: steps.to_vec(), verdict: Mutex::new(None) };
         for s in steps {
             let text = format!("{} {} {}", s.action, s.target, s.detail.as_deref().unwrap_or(""));
             for p in g.paths(&text) {
@@ -128,6 +130,16 @@ impl PlanGuard {
             return Some(Harm::Send);
         }
         None
+    }
+
+    /// The Claude Code `--settings` that hold this run to it before each call: the look hook for
+    /// a look-only guard, the plan hook (with the approved steps) for a plan.
+    pub fn hook_settings(&self) -> Option<String> {
+        if self.looking {
+            super::look_hook::settings()
+        } else {
+            super::plan_hook::settings(&self.steps)
+        }
     }
 
     /// True for a look-only guard (`read_only`).

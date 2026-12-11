@@ -40,8 +40,9 @@ pub fn args(ctx: &Context, model: &str) -> Vec<String> {
         // No user or project settings: Keeper's own instructions and permissions are the whole
         // configuration (the person's Claude Code hooks and plugins cost ~0.7 s and are not ours).
         a.extend(["--permission-mode", "bypassPermissions", "--setting-sources", "", "--max-turns", "40"].map(String::from));
-        // A look asks Keeper before every call, so one refused command is denied, not fatal.
-        if let Some(settings) = look_settings(ctx) {
+        // Keeper is asked before every call: a look's refused command is denied, not fatal, and
+        // an approved plan's step outside it is denied before it runs (DESK-APPROVAL-001).
+        if let Some(settings) = ctx.guard.as_ref().and_then(|g| g.hook_settings()) {
             a.extend(["--settings".to_string(), settings]);
         }
     } else if crate::keepers::kit::roles::get(&ctx.job).tools == crate::keepers::kit::roles::Tools::Web {
@@ -161,7 +162,10 @@ pub async fn think(ctx: &Context, model: &str, progress: &(dyn Fn(Progress) + Sy
         Some(child) => child,
         None => cli::spawn(&program, &a, &cwd, true)?,
     };
-    warm::fill(key, program.clone(), cwd.clone(), a.clone());
+    // A plan's run carries that plan in its hook: no spare is kept for it (it fits no other turn).
+    if !ctx.guard.as_ref().is_some_and(|g| !g.is_read_only()) {
+        warm::fill(key, program.clone(), cwd.clone(), a.clone());
+    }
     match run_once(ctx, child, progress).await {
         // A spare that went bad (it died, or its sign-in moved on) costs a retry, never a turn;
         // a run the person stopped or redirected is not retried here.

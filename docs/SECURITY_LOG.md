@@ -52,3 +52,8 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 - **Severity:** Medium (anyone on the same Wi-Fi could read the token from a request header and then talk to the keeper, and read every message)
 - **Status:** Mitigated 2026-11-28. Requests and replies are sealed with ChaCha20-Poly1305 under a fresh 256-bit key carried only in the QR code's URL fragment (never sent); each is bound to its route, refused unless it opens, accepted once (nonces kept 25 minutes) and only within 10 minutes of the Mac's clock. The Bearer token is no longer sent, except by a developer's test copy (KEEPER_TEST_LINK). The phone's seal is checked against RFC 8439 and against the running app (`scripts/bench/sealed.mjs`, release smoke). Open: the page is still served over HTTP (an active attacker on the Wi-Fi could alter it), and the phone's own microphone needs https.
 
+
+### 2026-12-11 — An approved plan was held only by stopping the engine after it showed a call
+- **Where:** `src-tauri/src/brain/guard.rs`, `brain/engines/claude.rs`; fixed in `brain/plan_hook.rs` (FIX-0077)
+- **Severity:** Medium
+- **Status:** Fixed for Claude Code: every tool call of an approved plan's run is judged by a PreToolUse hook (`keeper --plan-guard <plan>`) BEFORE it runs, by the same rules as the streaming guard, and a call outside the plan is refused (proven live: the outside write never happened). The streaming guard still ends the run there. The plan travels in the hook's command line, so no warm spare carries it; an unreadable plan or request fails closed to reading only. Open: Codex reports a command after it ran, and Gemini and Hermes stream no steps (DESK-APPROVAL-001).

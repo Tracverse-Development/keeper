@@ -10,5 +10,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--change-guard") {
         return keeper_lib::change_guard_hook();
     }
+    // ...and as the plan hook (a step outside the plan the person approved is refused before it runs).
+    if std::env::args().nth(1).as_deref() == Some("--plan-guard") {
+        return keeper_lib::plan_guard_hook();
+    }
     keeper_lib::run();
 }
