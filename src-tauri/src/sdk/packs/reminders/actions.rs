@@ -53,8 +53,6 @@ pub async fn come_round(state: &AppState, fired: &Reminder) {
     let Ok(memory) = state.memory_for(&keeper) else { return };
     let again = Reminder::new(&fired.text, &time::iso(next), &time::now_iso()).repeating(&fired.repeat, &keeper.id);
     memory.write(&again).await;
-    // The moved one is "it" now: "move it to 5" or "cancel it" next acts on it, not the old time.
-    super::recent::note_set(&again);
     state.reminders.schedule(again);
 }
 
@@ -262,6 +260,8 @@ async fn again_at(state: &AppState, last: &Reminder, at: chrono::DateTime<chrono
     let memory = state.memory_for(&keeper)?;
     let again = Reminder::new(&last.text, &time::iso(at), &time::now_iso()).repeating("", &keeper.id);
     memory.write(&again).await;
+    // The moved one is "it" now: "move it to 5" or "cancel it" next acts on it, not the old time.
+    super::recent::note_set(&again);
     state.reminders.schedule(again);
     Ok(())
 }

@@ -77,4 +77,20 @@ mod tests {
         assert_eq!(recent(&clock).map(|(it, _)| it.id), Some(moved.id.clone()));
         assert!(cancelled_lately(&clock).is_none());
     }
+
+    /// The body of `fn <name>` in `source`, up to its closing brace at the start of a line.
+    fn body<'a>(source: &'a str, name: &str) -> &'a str {
+        let from = source.find(&format!("fn {name}(")).expect(name);
+        &source[from..from + source[from..].find("\n}\n").expect("end")]
+    }
+
+    // FIX-0102 (second review): the move path needs the app state, so this reads which function
+    // makes a reminder "it": the move (again_at, also snooze) does; a repeating reminder coming
+    // round after it fires must not (its next time would become "it" and "cancel it" would end it).
+    #[test]
+    fn clock_only_a_move_makes_the_new_time_it() {
+        let actions = include_str!("actions.rs");
+        assert!(body(actions, "again_at").contains("note_set("), "a moved reminder must become \"it\"");
+        assert!(!body(actions, "come_round").contains("note_set("), "a repeat coming round must not become \"it\"");
+    }
 }
