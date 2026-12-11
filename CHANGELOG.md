@@ -8,7 +8,7 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.29.0] - 2026-12-11
 
 ### Security
 - **An assistant that acts on your computer now keeps off Keeper's own files.** With Claude Code as the brain, a command that would read or change Keeper's settings, keys, the child lock or the memory node's sign-in token is refused before it runs, and so are `sudo` and wiping the home folder or a disk, whatever a page or file the assistant read asked for (FIX-0078).
