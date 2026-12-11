@@ -54,7 +54,7 @@ Dependency rule (checked by `src/module-rule.test.ts`): modules use `kernel` fre
 `browser → assistant (what the page says, as material), sdk, platform`; `explorer → assistant, sdk, stage, platform`;
 `voice → platform`; `phone → assistant, state, sdk (the clipboard's words), stage (panels)`; `updater → state`; `setup → dkg, brain, keepers, platform, state`;
 `hotkey → state (the voice it starts lives there)`; `pim → platform, state`; `stage → platform`.
-Crossings to remove (listed in the test, which may only shrink them; KNOWN_ISSUES DESK-ARCH-001): `dkg` empties `memory`'s outbox when its node starts (`dkg/own_node.rs`), `memory` asks `keepers` whether a role exists (`memory/catalog.rs`) and for a keeper's graph when memory moves (`memory/relocate.rs`) and takes the live `state` in `chats`, `pinned_scenes` and `relocate`, and `voice` records spoken words into `assistant::test_drive` (`voice/mod.rs`).
+Crossings to remove (listed in the test, which may only shrink them; KNOWN_ISSUES DESK-ARCH-001): `dkg` empties `memory`'s outbox when its node starts (`dkg/own_node.rs`), `memory` asks `keepers` whether a role exists (`memory/catalog.rs`) and for a keeper's graph when memory moves (`memory/relocate.rs`), and `memory` takes the live `state` in `chats`, `pinned_scenes` and `relocate`.
 `kernel` never imports a module. `platform` is the only place that names an OS tool (`structure.test.ts`).
 
 ## Window (`src/`)
