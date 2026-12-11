@@ -769,3 +769,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `scripts/bench/test_release_claims.py` (run by check.sh): a sentence in README.md or `scripts/release.sh` that says CI or GitHub builds, signs or publishes, or offers a `.exe`/`.msi`/`.AppImage`/`.deb`, fails unless it says it is not built yet; the old lines are caught in its own test.
 - **Evidence:** bench unittests 15 passed; full check.sh in the main checkout before it lands.
 
+### FIX-0096 — A reminder cancelled as it came due could still go off, and "Done" was said anyway (2026-12-11)
+- **Area:** Reminders (`sdk/packs/reminders/clock.rs`, `actions.rs`, `cancel.rs`; KNOWN_ISSUES DESK-REMIND-RACE-001, loop gap G18.4)
+- **Symptom:** four ways, traced in the code: a cancel landing between the clock's "was it cancelled?" check and firing did not stop it; cancelling a reminder that went off during the lookup still said "Done. I won't remind you"; a repeating reminder cancelled while it was being said still came round at its next time; "move it to 3" as it fired left the old time firing and, for a repeating one, its usual next time beside the moved copy.
+- **Root cause:** the cancelled set was checked and then released before firing; a cancel only added an id and could not learn the reminder had fired; `come_round` never asked about a cancel.
+- **Fix:** `Marks` holds what was cancelled and what fired under ONE lock: the clock fires only through `claim` (false if cancelled, else recorded as fired), and `cancel` returns `Cancelled::Before` or `AlreadyWent`. The spoken cancel says a late one went off (a repeating one: its next time, if already set, is listed to delete); `come_round` asks `was_cancelled` first; moving cancels the old id always and keeps a gone-off one as history. A poisoned lock is recovered, so a panic elsewhere neither fires a cancelled reminder nor loses one.
+- **Guard:** `clock.rs` tests (run by the loop verifier's `clock` filter): a cancel and a fire never both win, in both orders and by slot; 300 rounds of two racing threads, it fired exactly when the cancel was told it went; a cancelled repeating reminder is reported as cancelled to `come_round`.
+- **Evidence:** cargo test reminders clock 26 passed; scripts/check.sh in the commit.
+

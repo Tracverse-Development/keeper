@@ -114,11 +114,25 @@ pub async fn cancel(input: &Value, cx: &Cx<'_>) -> Result<Done> {
 
 /// Take one reminder off the clock and out of memory, and say so.
 async fn remove(one: &Reminder, cx: &Cx<'_>) -> Result<Done> {
-    // Not firing comes first: even if the node cannot erase it right now, it stays silent.
-    cx.reminders.cancel(&one.id);
+    // Not firing comes first: even if the node cannot erase it right now, it stays silent. If it
+    // went off while this was being looked up, say so rather than "I won't remind you".
+    if cx.reminders.cancel(&one.id) == super::clock::Cancelled::AlreadyWent {
+        return Ok(Done::said(went_off_words(one)));
+    }
     cx.memory.client().discard(cx.memory.place(), &one.asset_name()).await?;
     let when = time::parse_iso(&one.due_at).map(|d| agenda::when_words(d, time::now())).unwrap_or_default();
     Ok(Done::said(format!("Done. I won't remind you to {} {when}.", one.text.trim_end_matches('.'))))
+}
+
+/// What a cancel that came too late says: it went off; a repeating one won't come round again
+/// unless its next time was already set (then that one is still listed, to delete).
+fn went_off_words(one: &Reminder) -> String {
+    let text = one.text.trim_end_matches('.');
+    if one.repeat.is_empty() {
+        format!("The reminder to {text} went off just now, so there's nothing left to cancel.")
+    } else {
+        format!("The reminder to {text} went off just now. If its next time is already set, it's in your reminders to delete.")
+    }
 }
 
 #[cfg(test)]

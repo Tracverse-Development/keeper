@@ -44,6 +44,10 @@ pub fn snoozed_again(count: u32) -> Option<String> {
 /// (the first one still in the future), in its keeper's memory, and scheduled. Its past
 /// occurrence stays in the graph as history; one that does not repeat ends here.
 pub async fn come_round(state: &AppState, fired: &Reminder) {
+    // Cancelled while it was being said: it ends here (DESK-REMIND-RACE-001).
+    if state.reminders.was_cancelled(&fired.keeper, &fired.id) {
+        return;
+    }
     let Some(next) = next_after(fired, time::now()) else { return };
     let Ok(keeper) = state.keeper_or_active(&fired.keeper) else { return };
     let Ok(memory) = state.memory_for(&keeper) else { return };
@@ -202,9 +206,11 @@ pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<Stri
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
     let minute = input["minute"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
     let Some(at) = next_at(hour, minute, input["half"].as_str(), now.with_timezone(&chrono::Local)) else { return Ok("That isn't a time I can set.".into()) };
-    if still_set {
-        // The old time must not fire: off the clock first, then out of memory.
-        state.reminders.cancel(&reminder.id);
+    // The old time must not fire, and a repeating one must not also come round at its usual
+    // time beside the moved copy: off the clock first (always), then out of memory unless it
+    // went off in the meantime (then it stays as history).
+    let went = state.reminders.cancel(&reminder.id) == super::clock::Cancelled::AlreadyWent;
+    if still_set && !went {
         if let Ok(memory) = state.memory_for(&state.keeper_or_active(&reminder.keeper)?) {
             let _ = memory.client().discard(memory.place(), &reminder.asset_name()).await;
         }
