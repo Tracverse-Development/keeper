@@ -8,6 +8,11 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Changed
+- **Forgetting something also clears it from your chats.** When you ask a keeper to forget a fact (by saying so, the Forget button or the memory screen), the chat message where you told it is cleared too, keeping its place in the chat, and a chat named after that message is renamed. The message where you ask to forget is kept cleared as well, since it repeats what you asked to forget. A fact replaced by a newer one (you moved house) leaves your chats as they were. Undo brings the fact back; the cleared message stays cleared. This works for facts learned from this version on (FIX-0076).
+
 ## [0.26.0] - 2026-12-11
 
 ### Added

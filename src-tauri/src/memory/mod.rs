@@ -19,6 +19,8 @@ pub mod queries;
 pub mod rank;
 pub mod records;
 pub mod scene_cache;
+mod scrub;
+pub use scrub::FORGOTTEN_TITLE;
 #[cfg(test)]
 mod live_test;
 #[cfg(test)]
@@ -209,7 +211,7 @@ impl Memory {
             .filter(|r| !gone.contains(&get(r, "f")))
             .map(|r| {
                 let iri = get(r, "f");
-                Fact { id: iri.rsplit(':').next().unwrap_or_default().to_string(), text: get(r, "text"), category: get(r, "category"), at: get(r, "at"), mode: get(r, "mode"), topics: get(r, "topics").split_whitespace().map(str::to_string).collect() }
+                Fact { id: iri.rsplit(':').next().unwrap_or_default().to_string(), text: get(r, "text"), category: get(r, "category"), at: get(r, "at"), mode: get(r, "mode"), topics: get(r, "topics").split_whitespace().map(str::to_string).collect(), from_turn: last_part(&get(r, "lt")), from_chat: last_part(&get(r, "lc")) }
             })
             .collect::<Vec<_>>();
         let trace = QueryTrace { rows: facts.len(), ..trace };
@@ -354,6 +356,11 @@ impl Memory {
 
 fn get(row: &Row, key: &str) -> String {
     row.get(key).cloned().unwrap_or_default()
+}
+
+/// The id at the end of an entity IRI (`urn:umoja:desk:turn:<id>` → `<id>`); "" stays "".
+fn last_part(iri: &str) -> String {
+    iri.rsplit(':').next().unwrap_or_default().to_string()
 }
 
 /// At least one meaningful word in common (forget never retracts an unrelated fact).

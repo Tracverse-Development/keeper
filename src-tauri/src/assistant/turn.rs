@@ -31,14 +31,10 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     // Every record of this turn is written AFTER the reply is on its way (`memory::later`).
     let mut later = Later::new(memory);
 
-    // A new chat is named after its first message, so the turn can link to it.
-    let chat = if chat.is_empty() {
-        let new_chat = Chat::start(told, &at);
-        writes.push(later.add(&new_chat, "chat"));
-        new_chat.id
-    } else {
-        chat.to_string()
-    };
+    // A new chat is named after its first message, so the turn can link to it (its record is
+    // written with the turn, once it is known whether the message asked to forget something).
+    let new_chat = chat.is_empty().then(|| Chat::start(told, &at));
+    let chat = new_chat.as_ref().map_or_else(|| chat.to_string(), |c| c.id.clone());
 
     phase(app, "recalling", &format!("Querying your DKG graph {}", memory.hot_key()));
     let (recall, memory_offline) = match memory.recall(said, &chat, &keeper.role).await {
@@ -210,10 +206,14 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     }
     let reply = compose_reply(&thought.reply, &outcomes, &forgotten, !thought.forget.is_empty());
 
+    // The turn as it is kept (a turn whose course changed keeps the corrections with the
+    // person's words); the facts it teaches link to it, so forgetting one clears it (`scrub`).
+    let stored_said = crate::brain::redirect::told_with(told, &thought.corrections);
+    let stored_turn = Turn::id_for(&stored_said, &at);
     let mut learned = Vec::new();
     if !thought.remember.is_empty() {
         for l in thought.remember.iter().take(6) {
-            let fact = Fact::new(&l.text, &l.category, &at).about(&l.about).learned_in(&mode_used);
+            let fact = Fact::new(&l.text, &l.category, &at).about(&l.about).learned_in(&mode_used).taught_in(&stored_turn, &chat);
             // A newer fact about a single-valued thing (where you live, your number) replaces
             // the older one: memory never holds both.
             for old in memory.replace_stale(&fact).await {
@@ -240,7 +240,15 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     super::prefetch::spawn(app, keeper, identity, recall.facts.clone(), &panels);
     // The scene is kept with the turn, so reopening the chat brings its panels back.
     // A turn whose course changed keeps the corrections with the person's words.
-    let turn = Turn::new(&crate::brain::redirect::told_with(told, &thought.corrections), &reply, &mind.id, &at, &chat).with_panels(&panels).with_mode(&mode_used);
+    let turn = Turn::new(&stored_said, &reply, &mind.id, &at, &chat).with_panels(&panels).with_mode(&mode_used);
+    // A turn where the person asked to forget something repeats it in their words and the
+    // reply: it is kept cleared, and a chat it starts is not named after it (DESK-ERASE-001).
+    let asked_to_forget = !reading && !thought.forget.is_empty();
+    if let Some(new_chat) = new_chat {
+        let new_chat = if asked_to_forget { new_chat.titled(crate::memory::FORGOTTEN_TITLE) } else { new_chat };
+        writes.push(later.add(&new_chat, "chat"));
+    }
+    let turn = if asked_to_forget { turn.forgotten() } else { turn };
     writes.push(later.add(&turn, "turn"));
     let app_for_writes = app.clone();
     let (level_keeper, level_memory) = (keeper.id.clone(), memory.clone());

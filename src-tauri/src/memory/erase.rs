@@ -18,17 +18,18 @@ impl Memory {
         Ok(())
     }
 
-    /// Retract the remembered facts that best match `what`; returns what was forgotten.
+    /// Forget the remembered facts that best match `what` (the person asked): each is erased and
+    /// the turn that taught it cleared (`scrub`); returns what was forgotten.
     pub async fn forget(&self, what: &str) -> Result<Vec<Fact>> {
         let (facts, _) = self.facts().await?;
         // The fact's own words (a mind naming the fact a new one replaces): that fact and no other.
         if let Some(exact) = facts.iter().find(|f| records::normalise(&f.text) == records::normalise(what)).cloned() {
-            self.erase_fact(&exact.id).await;
+            self.forget_fact(&exact).await;
             return Ok(vec![exact]);
         }
         let matches: Vec<Fact> = rank::relevant(&facts, what, 3).into_iter().filter(|f| rank::relevant(std::slice::from_ref(f), what, 1).len() == 1 && overlaps(&f.text, what)).collect();
         for f in &matches {
-            self.erase_fact(&f.id).await;
+            self.forget_fact(f).await;
         }
         Ok(matches)
     }

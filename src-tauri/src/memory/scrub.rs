@@ -1,0 +1,148 @@
+//! Forgetting a fact for good (DESK-ERASE-001): the fact leaves the node (`erase_fact`) and so do
+//! the words that taught it. A fact learned since 0.27 links the turn and chat it came from
+//! (`Fact::from_turn`); that turn is written again with its words and scene cleared, in its place
+//! in the chat, and a chat named after that turn's words is renamed. Only the person's own
+//! "forget" does this (spoken, the Forget button, the memory screen): a fact replaced by a newer
+//! one (`replace_stale`, a move to a new city) keeps the conversation as it was.
+
+use super::records::{Fact, Record, Turn};
+use super::{Memory, WriteReceipt};
+use crate::kernel::Result;
+
+/// What a cleared turn says in place of the person's words and the reply.
+pub const FORGOTTEN_SAID: &str = "(You asked me to forget what was said here.)";
+pub const FORGOTTEN_REPLIED: &str = "(Forgotten.)";
+
+impl Turn {
+    /// This turn with its words and scene cleared, kept in its place in the chat (same id, time,
+    /// chat and mode), so a forgotten fact's words leave the conversation too.
+    pub fn forgotten(&self) -> Turn {
+        Turn { said: FORGOTTEN_SAID.into(), replied: FORGOTTEN_REPLIED.into(), panels: vec![], ..self.clone() }
+    }
+}
+
+/// The name a chat gets when the turn it was named after is cleared.
+pub const FORGOTTEN_TITLE: &str = "A chat with something forgotten";
+
+impl Memory {
+    /// Forget `fact` at the person's request: erase it, then clear the turn that taught it.
+    /// The fact is gone either way; the turn is cleared when the node can be reached.
+    pub async fn forget_fact(&self, fact: &Fact) -> WriteReceipt {
+        let receipt = self.erase_fact(&fact.id).await;
+        if !fact.from_turn.is_empty() && !fact.from_chat.is_empty() {
+            if let Err(e) = self.clear_turn(&fact.from_chat, &fact.from_turn).await {
+                crate::kernel::log::error("memory", &format!("a forgotten fact's turn was not cleared: {e}"));
+            }
+        }
+        receipt
+    }
+
+    /// Forget the fact with this id at the person's request (the Forget button, the memory
+    /// screen): its turn is found from the fact itself; an unknown id is erased all the same.
+    pub async fn forget_fact_id(&self, fact_id: &str) -> WriteReceipt {
+        match self.facts().await.ok().and_then(|(facts, _)| facts.into_iter().find(|f| f.id == fact_id)) {
+            Some(fact) => self.forget_fact(&fact).await,
+            None => self.erase_fact(fact_id).await,
+        }
+    }
+
+    /// Write turn `turn_id` of `chat` again with its words cleared (`Turn::forgotten`); when the
+    /// chat was named after it (its first turn), the chat is renamed. False when the turn is gone.
+    async fn clear_turn(&self, chat: &str, turn_id: &str) -> Result<bool> {
+        let turns = self.chat_turns(chat).await?;
+        let Some(turn) = turns.iter().find(|t| t.id == turn_id) else { return Ok(false) };
+        let cleared = turn.forgotten();
+        self.client().discard(self.place(), &cleared.asset_name()).await?;
+        self.write(&cleared).await;
+        if turns.first().is_some_and(|first| first.id == turn_id) {
+            self.change_chat(chat, Some(FORGOTTEN_TITLE), None).await?;
+        }
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::records::{Chat, Fact, Record, Turn};
+    use super::super::{hot, Memory};
+    use super::{FORGOTTEN_REPLIED, FORGOTTEN_SAID, FORGOTTEN_TITLE};
+    use crate::dkg::{node, DkgClient, Place};
+
+    #[test]
+    fn a_cleared_turn_keeps_its_place_and_loses_its_words() {
+        let turn = Turn::new("Please remember my sister is Maya", "I'll remember Maya.", "claude", "2026-12-11T10:00:00Z", "c1").with_mode("assistant");
+        let cleared = turn.forgotten();
+        assert_eq!((cleared.id.as_str(), cleared.at.as_str(), cleared.chat.as_str(), cleared.mode.as_str()), (turn.id.as_str(), turn.at.as_str(), "c1", "assistant"));
+        assert_eq!((cleared.said.as_str(), cleared.replied.as_str()), (FORGOTTEN_SAID, FORGOTTEN_REPLIED));
+        assert_eq!(cleared.asset_name(), turn.asset_name(), "written again under the same name");
+        assert_eq!(Turn::id_for(&turn.said, &turn.at), turn.id, "a fact can link the turn before it exists");
+    }
+
+    #[test]
+    fn a_fact_links_the_turn_it_was_learned_in_only_when_known() {
+        let words = |f: &Fact| f.quads().iter().map(|q| format!("{q:?}")).collect::<String>();
+        let old = Fact::new("Your sister is Maya", "person", "2026-12-11T10:00:00Z");
+        assert!(!words(&old).contains("learnedFrom"), "a fact with no turn links none");
+        let taught = old.clone().taught_in("t1", "c1");
+        assert!(words(&taught).contains("learnedFrom") && words(&taught).contains("turn:t1") && words(&taught).contains("chat:c1"));
+        assert_eq!(taught.id, old.id, "the link never changes which fact it is");
+    }
+
+    #[test]
+    fn a_turn_written_again_replaces_itself_in_the_mirror() {
+        // Its own graph only: the mirror is shared with tests running at the same time.
+        let g = "scrub-hot-test";
+        let turn = Turn::new("Please remember my sister is Maya", "Noted.", "claude", "2026-12-11T10:00:00Z", "c1");
+        hot::load(g, hot::Snapshot { facts: vec![], pinned: Default::default(), recent: vec![turn.clone()], practice: vec![], scene_keys: None, streak: 0 });
+        hot::apply(g, hot::HotChange::Turn(turn.forgotten()));
+        let recent = hot::get(g).unwrap().recent;
+        assert_eq!(recent.len(), 1, "replaced, not added");
+        assert_eq!(recent[0].said, FORGOTTEN_SAID);
+    }
+
+    /// The real node: forgetting a fact clears the turn that taught it (and renames the chat it
+    /// named), touches no other turn, and a fact replaced by a newer one leaves its turn as it
+    /// was. `cargo test --lib live_forgetting -- --ignored --nocapture` (writes only to
+    /// `umoja-desk-scrubtest-*`, made-up words).
+    #[tokio::test]
+    #[ignore]
+    async fn live_forgetting_a_fact_clears_the_turn_that_taught_it() {
+        let loc = node::locate(&dirs::home_dir().unwrap().join(".dkg")).expect("a DKG node in ~/.dkg");
+        let client = DkgClient::new(&loc);
+        let graph = format!("umoja-desk-scrubtest-{}", chrono::Utc::now().timestamp_millis());
+        client.ensure_graph(&graph, "scrub test").await.unwrap();
+        client.ensure_sub_graph(&graph, "keeper-t").await.unwrap();
+        let memory = Memory::at(client, Place::new(&graph, Some("keeper-t")));
+        let (t1, t2, t3) = ("2026-12-11T10:00:00Z", "2026-12-11T10:01:00Z", "2026-12-11T10:02:00Z");
+        let first = "Please remember my sister is Maya Comet";
+        let chat = Chat::start(first, t1);
+        memory.write(&chat).await;
+        let taught = Turn::new(first, "I'll remember that your sister is Maya Comet.", "claude", t1, &chat.id);
+        memory.write(&taught).await;
+        memory.write(&Fact::new("Your sister is Maya Comet", "person", t1).taught_in(&taught.id, &chat.id)).await;
+        let other = Turn::new("What's 17 times 23?", "391.", "instant", t2, &chat.id);
+        memory.write(&other).await;
+        let moved_from = Turn::new("Remember I live in Arima", "Noted, Arima.", "claude", t3, &chat.id);
+        memory.write(&moved_from).await;
+        memory.write(&Fact::new("You live in Arima", "place", t3).taught_in(&moved_from.id, &chat.id)).await;
+
+        // A newer fact replaces the old address: no one asked to forget, so the turn stays.
+        let replaced = memory.replace_stale(&Fact::new("You live in Boston", "place", t3)).await;
+        assert_eq!(replaced.len(), 1, "the old address was replaced");
+        let gone = memory.forget("Your sister is Maya Comet").await.unwrap();
+        assert_eq!(gone.len(), 1);
+
+        hot::clear();
+        let turns = memory.chat_turns(&chat.id).await.unwrap();
+        let by_id = |id: &str| turns.iter().find(|t| t.id == id).cloned().unwrap();
+        println!("{:?}", turns.iter().map(|t| (&t.said, &t.replied)).collect::<Vec<_>>());
+        assert_eq!(turns.len(), 3, "every turn keeps its place");
+        assert_eq!((by_id(&taught.id).said.as_str(), by_id(&taught.id).replied.as_str()), (FORGOTTEN_SAID, FORGOTTEN_REPLIED), "the words that taught it are gone");
+        assert_eq!(by_id(&other.id).said, other.said, "another turn is untouched");
+        assert_eq!(by_id(&moved_from.id).said, moved_from.said, "a replaced fact's turn is untouched");
+        assert!(!turns.iter().any(|t| t.said.contains("Maya") || t.replied.contains("Maya")), "Maya is nowhere in the chat");
+        let chats = memory.chats().await.unwrap();
+        assert_eq!(chats.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), [FORGOTTEN_TITLE], "the chat it named is renamed");
+        assert!(memory.facts().await.unwrap().0.iter().all(|f| !f.text.contains("Maya")), "the fact is gone");
+    }
+}

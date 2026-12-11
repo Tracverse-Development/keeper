@@ -255,7 +255,7 @@ pub async fn memory_forget_fact(state: State<'_, AppState>, id: String, keeper: 
     if id.len() != 16 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(crate::kernel::DeskError::Invalid("That isn't a fact id.".into()));
     }
-    state.memory_for(&state.keeper_or_active(keeper.as_deref().unwrap_or(""))?)?.erase_fact(&id).await;
+    state.memory_for(&state.keeper_or_active(keeper.as_deref().unwrap_or(""))?)?.forget_fact_id(&id).await;
     Ok(())
 }
 

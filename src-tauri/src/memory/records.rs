@@ -38,6 +38,12 @@ pub struct Fact {
     /// it learns it, so it is found by meaning as well as by its own words (`rank`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub topics: Vec<String>,
+    /// The turn and chat it was learned in ("" for facts from before 0.27), so forgetting it
+    /// clears those words from the chat too (`scrub`). Never sent to the window.
+    #[serde(skip)]
+    pub from_turn: String,
+    #[serde(skip)]
+    pub from_chat: String,
 }
 
 /// The one category that is a mode's working note ("your screenshots go to Desktop/Shots" in
@@ -47,12 +53,19 @@ pub const WORK: &str = "work";
 
 impl Fact {
     pub fn new(text: &str, category: &str, at: &str) -> Fact {
-        Fact { id: short_hash(&normalise(text), 16), text: text.trim().to_string(), category: category.to_string(), at: at.to_string(), mode: String::new(), topics: Vec::new() }
+        Fact { id: short_hash(&normalise(text), 16), text: text.trim().to_string(), category: category.to_string(), at: at.to_string(), mode: String::new(), topics: Vec::new(), from_turn: String::new(), from_chat: String::new() }
     }
 
     /// With the topic words the mind gave it, cleaned: lower-case single words, a handful.
     pub fn about(mut self, topics: &[String]) -> Fact {
         self.topics = clean_topics(topics);
+        self
+    }
+
+    /// Learned in this turn of this chat (where `scrub` finds its words when it is forgotten).
+    pub fn taught_in(mut self, turn: &str, chat: &str) -> Fact {
+        self.from_turn = turn.to_string();
+        self.from_chat = chat.to_string();
         self
     }
 
@@ -109,6 +122,8 @@ impl Record for Fact {
             .time(pred::AT, &self.at);
         let b = if self.mode.is_empty() { b } else { b.text("desk:mode", &self.mode) };
         let b = if self.topics.is_empty() { b } else { b.text("desk:topics", &self.topics.join(" ")) };
+        let b = if self.from_turn.is_empty() { b } else { b.link("desk:learnedFrom", &entity("turn", &self.from_turn)) };
+        let b = if self.from_chat.is_empty() { b } else { b.link("desk:learnedInChat", &entity("chat", &self.from_chat)) };
         b.build()
     }
 }
@@ -133,7 +148,12 @@ pub struct Turn {
 
 impl Turn {
     pub fn new(said: &str, replied: &str, mind: &str, at: &str, chat: &str) -> Turn {
-        Turn { id: short_hash(&format!("{at}\u{0}{said}"), 16), said: said.into(), replied: replied.into(), mind: mind.into(), at: at.into(), chat: chat.into(), panels: vec![], mode: String::new() }
+        Turn { id: Turn::id_for(said, at), said: said.into(), replied: replied.into(), mind: mind.into(), at: at.into(), chat: chat.into(), panels: vec![], mode: String::new() }
+    }
+
+    /// The id a turn with these words at this moment gets (facts it teaches link to it first).
+    pub fn id_for(said: &str, at: &str) -> String {
+        short_hash(&format!("{at}\u{0}{said}"), 16)
     }
 
     pub fn with_mode(mut self, mode: &str) -> Turn {
@@ -190,6 +210,11 @@ impl Chat {
     pub fn start(first_message: &str, at: &str) -> Chat {
         let title: String = first_message.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
         Chat { id: short_hash(&format!("{at}\u{0}chat\u{0}{first_message}"), 16), title, at: at.into(), pinned: false }
+    }
+
+    /// The same chat under another name.
+    pub fn titled(self, title: &str) -> Chat {
+        Chat { title: title.to_string(), ..self }
     }
 }
 

@@ -56,7 +56,7 @@ pub async fn stage_action(state: State<'_, AppState>, keeper: Option<String>, ac
             let (memory, id) = (memory.clone(), fact_id(&id)?);
             memory.forget_now(&id);
             tauri::async_runtime::spawn(async move {
-                memory.erase_fact(&id).await;
+                memory.forget_fact_id(&id).await;
             });
         }
         Action::Pin { fact_id: id } => memory.write_soon(&PanelEvent::new("pin", "facts", "pin", &fact_id(&id)?)),

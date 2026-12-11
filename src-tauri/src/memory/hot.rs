@@ -126,10 +126,14 @@ pub fn apply(graph: &str, change: HotChange) {
         HotChange::Retract(id) => {
             m.gone.insert(id);
         }
-        HotChange::Turn(t) => {
-            m.recent.push_front(t);
-            m.recent.truncate(RECENT);
-        }
+        // A turn written again under its own id (cleared by `scrub`) replaces itself in place.
+        HotChange::Turn(t) => match m.recent.iter_mut().find(|old| old.id == t.id) {
+            Some(old) => *old = t,
+            None => {
+                m.recent.push_front(t);
+                m.recent.truncate(RECENT);
+            }
+        },
         HotChange::Pin(id) => {
             m.pinned.insert(id);
         }
