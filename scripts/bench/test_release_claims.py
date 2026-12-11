@@ -1,32 +1,44 @@
-"""README.md and scripts/release.sh never promise a build that does not happen (loop node N12);
-run by scripts/check.sh. The README said CI builds, signs and publishes every platform and offered
+"""The release documents (README.md, scripts/release.sh, scripts/release-mac.sh, docs/RELEASING.md)
+never promise a build that does not happen (loop node N12; FIX-0095, FIX-0098); run by
+scripts/check.sh. The README once said CI builds, signs and publishes every platform and offered
 Windows and Linux downloads; no release is built on GitHub (its workflow only runs the checks on
-Linux) and only Mac builds are released. The claim is held to the workflows themselves, and a
-reworded promise (a workflow that "produces" installers, a Windows download) is caught too."""
+Linux) and only Mac builds are released. The claim is also held to the workflows themselves.
+
+A tripwire, not a proof. Known limits: a sentence is judged by patterns (a builder word near a
+release verb), so a claim worded with a verb not in VERBS, or with the two more than 40
+characters apart, passes; "the GitHub releases …" reads as the noun (the release feed) and
+passes; and a TRUE sentence such as "the check workflow builds the app on
+Linux" is flagged (say "runs the checks" instead). New wording that slips through: add it to
+test_reworded_promises_are_caught, then widen the pattern."""
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 READ = ['README.md', 'scripts/release.sh', 'scripts/release-mac.sh', 'docs/RELEASING.md']
+#: What a release promise does, and who would be doing it on GitHub.
+VERBS = (r"(builds?|built|compil\w*|signs?(?![- ]in)|signed|notari[sz]\w*|publish\w*|ships?|shipped|releases?|released"
+         r"|produces?|uploads?|packages?|creates?|creates|triggers?)")
+BUILDERS = r"(\bCI\b|GitHub(?:'s)?|\brunners?\b|\bworkflows?\b|\bActions\b|\bpipeline\b)"
 #: A sentence that says CI or GitHub builds, signs or publishes, or offers a Windows/Linux file.
 FORBIDDEN = [
-    re.compile(r'\bCI\b[^.]{0,40}\b(builds?|signs?(?![- ]in)|publish)', re.I),
-    re.compile(r'GitHub (Actions|runners?)?[^.]{0,20}\b(builds?|signs?(?![- ]in)|publish)', re.I),
-    re.compile(r'\.(exe|msi|AppImage|deb)\b'),
-    re.compile(r'\b(workflows?|Actions|pipeline)\b[^.]{0,40}\b(builds?|signs?|publish\w*|releases?|produces?|uploads?|packages?)\b', re.I),
-    re.compile(r'\b(Windows|Linux)\b[^.]{0,40}\b(downloads?|installers?|setup)\b', re.I),
-    re.compile(r'\bautomatic(ally)? (built|signed|published|released)', re.I),
+    re.compile(BUILDERS + r"[^.]{0,40}\b" + VERBS + r"\b", re.I),
+    (OFFERS := re.compile(r'\b(Windows|Linux)\b[^.]{0,40}\b(downloads?|installers?|setup)\b', re.I)),
+    (FILE_NAMES := re.compile(r'\.(exe|msi|AppImage|deb)\b')),
+    re.compile(r'\bautomatic(ally)? (built|signed|published|released|shipped)|(built|signed|published|released|shipped) automatically'
+               r'|\bautomatically\b[^.]{0,20}\bon (GitHub|CI)\b', re.I),
     # GitHub does compile and test Keeper on Linux: "nothing is built" there is untrue too.
     re.compile(r'nothing (is )?built on GitHub|nothing builds on GitHub', re.I),
 ]
 #: The negative statements. Only these words are taken out before a sentence is judged, so a
 #: false claim in the same sentence ("…only runs the checks and then publishes…") is still caught.
 ALLOWED = re.compile(r"[^.,:;]{0,30}\bnot (built|published) yet|no release is built on GitHub('s runners)?|only runs? the checks"
-                     r"|nothing signs on GitHub( today)?|a GitHub build that has since been removed", re.I)
+                     r"|nothing signs on GitHub( today)?"
+                     # The noun ("the GitHub release feed", "this repository's GitHub releases") and links.
+                     r"|\b(the|this repository's) GitHub releases?\b|https?://\S+", re.I)
 #: A plan for later, said as one ("Once the in-house Windows and Linux build exists, Windows will
-#: get …"): it may name the files that do not exist yet (the file-name pattern, FORBIDDEN[2]) and
-#: is held to every other pattern.
+#: get …"): it may name the Windows and Linux files that do not exist yet (OFFERS, FILE_NAMES) and is
+#: held to every other pattern, so "Once …, GitHub publishes it" is still caught.
 PLANNED = re.compile(r'^Once the in-house Windows and Linux build exists\b')
 #: What a workflow would hold if GitHub did build, sign or publish a release.
 RELEASE_STEPS = re.compile(r'tauri-action|gh release|action-gh-release|upload-artifact|codesign|notarytool|tauri build', re.I)
@@ -41,7 +53,7 @@ def sentences(text):
 
 def false_claims(text):
     def judged(s):
-        return [f for i, f in enumerate(FORBIDDEN) if not (i == 2 and PLANNED.match(s))]
+        return [f for f in FORBIDDEN if not (PLANNED.match(s) and f in (OFFERS, FILE_NAMES))]
     return [s for s in sentences(text) if any(f.search(ALLOWED.sub(' ', s)) for f in judged(s))]
 
 
@@ -69,7 +81,14 @@ class ReleaseClaimsTest(unittest.TestCase):
                       'GitHub signs every release.',
                       'Nothing signs on GitHub today, but GitHub builds the app.',
                       # A plan may name files not built yet, never claim GitHub makes them.
-                      'Once the in-house Windows and Linux build exists, GitHub publishes it.']:
+                      'Once the in-house Windows and Linux build exists, GitHub publishes it.',
+                      # Found by review of 2c7cd31: other verbs, "GitHub's", the release done automatically.
+                      'No release is built on GitHub: its workflow only runs the checks, then GitHub Actions ships the installers.',
+                      'Nothing signs on GitHub today; the check workflow notarizes the Mac app.',
+                      "GitHub's runners compile, sign and ship each version.",
+                      'No release is built on GitHub, yet the runners create the DMG for every tag.',
+                      'Each tag triggers the release automatically on GitHub.',
+                      'CI ships every release to users.']:
             with self.subTest(claim=claim):
                 self.assertEqual(len(false_claims(claim)), 1, claim)
 
@@ -81,7 +100,7 @@ class ReleaseClaimsTest(unittest.TestCase):
             with self.subTest(workflow=wf.name):
                 self.assertEqual(RELEASE_STEPS.findall(wf.read_text()), [], f'{wf.name} builds, signs or publishes a release: correct the README first')
 
-    def test_both_files_are_read(self):
+    def test_every_file_is_read(self):
         for name in READ:
             self.assertGreater(len(sentences((ROOT / name).read_text())), 5, name)
 

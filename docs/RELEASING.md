@@ -53,7 +53,7 @@ the other Mac's copies stop finding updates: use `release-mac.sh` instead.
 ## The signing key
 
 `scripts/release-mac.sh` signs the updater archives on the build Mac. Nothing signs on GitHub today; these
-repository secrets were set for a GitHub build that has since been removed, and stay only so one can return
+repository secrets were set for an earlier GitHub workflow, removed since, and stay only so one can return
 (run by a maintainer, signed in to `gh` as Tracverse-Development):
 
 ```bash
