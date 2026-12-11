@@ -107,7 +107,12 @@ pub fn run() {
                 if let Ok(client) = state.client() {
                     crate::memory::outbox::flush(&client).await;
                 }
-                crate::memory::relocate::settle(&state).await;
+                if let Ok(client) = state.client() {
+                    crate::memory::relocate::settle(&client, state.settings(), |change| {
+                        let _ = state.update_settings(|s| change(s));
+                    })
+                    .await;
+                }
                 state.refresh_souls().await;
                 // Each keeper's level as Keeper opens, so the first message that crosses a level celebrates.
                 for keeper in state.settings().keepers {
@@ -195,8 +200,8 @@ pub fn run() {
             commands::child_profile,
             commands::child_profile_set,
             sdk::packs::reminders::actions::reminder_cancel,
-            memory::chats::chat_change,
-            memory::chats::chats_search,
+            commands::memory::chat_change,
+            commands::memory::chats_search,
             commands::memory_restore_fact,
             stage::player::media_player_base,
             updater::whats_new::whats_new,
@@ -215,9 +220,9 @@ pub fn run() {
             pim::commands::pim_access,
             connectors::commands::connectors_status,
             connectors::commands::connectors_set,
-            memory::pinned_scenes::scenes_pinned,
-            memory::pinned_scenes::scene_pin,
-            memory::pinned_scenes::scene_unpin,
+            commands::memory::scenes_pinned,
+            commands::memory::scene_pin,
+            commands::memory::scene_unpin,
             pim::commands::pim_request_access,
             assistant::actions::stage_action,
             assistant::approval::plan_decide,

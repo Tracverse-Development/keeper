@@ -1,14 +1,12 @@
 //! A keeper's chats beyond listing them: rename one, pin one to the top, and search across
-//! every conversation for the words the person remembers. Commands: `chat_change`,
-//! `chats_search`.
+//! every conversation for the words the person remembers. The window's commands
+//! (`chat_change`, `chats_search`) are in `commands::memory`; they resolve the keeper and call here.
 
 use serde::Serialize;
-use tauri::State;
 
 use super::records::{Chat, Record, Turn};
 use super::Memory;
 use crate::kernel::{DeskError, Result};
-use crate::state::AppState;
 
 const MAX_TITLE: usize = 60;
 /// How many chats a search answers with.
@@ -114,18 +112,16 @@ fn chat_id(chat: &str) -> Result<()> {
     Ok(())
 }
 
-/// Rename and/or pin a chat (a field left out is unchanged).
-#[tauri::command]
-pub async fn chat_change(state: State<'_, AppState>, keeper: Option<String>, chat: String, title: Option<String>, pinned: Option<bool>) -> Result<Chat> {
-    chat_id(&chat)?;
-    state.memory_for(&state.keeper_or_active(keeper.as_deref().unwrap_or(""))?)?.change_chat(&chat, title.as_deref(), pinned).await
+/// Rename and/or pin a chat (a field left out is unchanged); the id is checked first.
+pub async fn change(memory: &Memory, chat: &str, title: Option<&str>, pinned: Option<bool>) -> Result<Chat> {
+    chat_id(chat)?;
+    memory.change_chat(chat, title, pinned).await
 }
 
-/// Search a keeper's conversations.
-#[tauri::command]
-pub async fn chats_search(state: State<'_, AppState>, keeper: Option<String>, query: String) -> Result<Vec<Found>> {
+/// Search a keeper's conversations (the words cut to 100 characters).
+pub async fn search(memory: &Memory, query: &str) -> Result<Vec<Found>> {
     let query: String = query.chars().take(100).collect();
-    state.memory_for(&state.keeper_or_active(keeper.as_deref().unwrap_or(""))?)?.search_chats(&query).await
+    memory.search_chats(&query).await
 }
 
 #[cfg(test)]

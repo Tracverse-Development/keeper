@@ -1,5 +1,7 @@
 //! The window's everyday commands outside a turn: settings, the memory overview, voice.
-//! (Turn: `assistant::assistant_turn`. Installer: `setup::*`.)
+//! (Turn: `assistant::assistant_turn`. Installer: `setup::*`. Chats and pinned scenes: `memory`.)
+
+pub mod memory;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};

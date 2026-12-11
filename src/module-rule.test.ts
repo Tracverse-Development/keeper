@@ -16,7 +16,7 @@ const ROOT = new Set(['lib', 'main', 'commands', 'state']);
 /** Every module may use the kernel (the rule says so in words). */
 const SHARED = 'kernel';
 /** Uses that break the layering and are to be removed, "from->to". Shrink only. */
-const CROSSINGS = new Set<string>(['dkg->memory', 'memory->keepers', 'memory->state']);
+const CROSSINGS = new Set<string>(['dkg->memory', 'memory->keepers']);
 
 function rsFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

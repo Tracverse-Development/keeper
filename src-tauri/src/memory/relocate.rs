@@ -12,6 +12,7 @@
 use std::collections::HashSet;
 
 use crate::dkg::{DkgClient, Layer, Place, Quad};
+use crate::kernel::settings::Settings;
 use crate::kernel::Result;
 
 const DKG: &str = "http://dkg.io/ontology/";
@@ -162,14 +163,15 @@ pub async fn move_assets(client: &DkgClient, from: &Place, to: &Place) -> Result
 /// On start: each keeper not yet in its sub-graph moves there, then the kit moves into `kit`.
 /// Each switches only after a VERIFIED move; a second pass then copies anything written in
 /// between. A move that fails or does not verify changes nothing and runs again next start.
-/// The local log keeps the counts (never content).
-pub async fn settle(state: &crate::state::AppState) {
-    let Ok(client) = state.client() else { return };
+/// The local log keeps the counts (never content). The caller hands in the node, the settings as
+/// they are and `save`, which applies a change to the saved settings (memory never holds the app's state).
+pub async fn settle(client: &DkgClient, settings: Settings, save: impl Fn(&dyn Fn(&mut Settings))) {
+    let client = client.clone();
     let home = crate::keepers::graph_id_for("", true);
     if client.ensure_graph(&home, "Keeper: your keepers' memory and kit").await.is_err() {
         return;
     }
-    for keeper in state.settings().keepers {
+    for keeper in settings.keepers {
         if keeper.memory_sub.is_some() {
             continue;
         }
@@ -180,11 +182,11 @@ pub async fn settle(state: &crate::state::AppState) {
             Ok(report) if report.verified => {
                 eprintln!("[memory] moved {} in {} ms: {report:?}", keeper.id, started.elapsed().as_millis());
                 let (id, old) = (keeper.id.clone(), keeper.graph_id.clone());
-                let _ = state.update_settings(|s| {
+                save(&|s: &mut Settings| {
                     if let Some(k) = s.keeper_mut(&id) {
                         k.graph_id = home.clone();
                         k.memory_sub = Some(sub.clone());
-                        k.legacy_graph = Some(old);
+                        k.legacy_graph = Some(old.clone());
                     }
                 });
                 let _ = move_assets(&client, &from, &to).await;
@@ -193,13 +195,13 @@ pub async fn settle(state: &crate::state::AppState) {
             Err(e) => eprintln!("[memory] not moved yet {} (will retry): {e}", keeper.id),
         }
     }
-    if !state.settings().kit_moved {
+    if !settings.kit_moved {
         let from = Place::from(crate::keepers::kit::inventory::graph_id().as_str());
         let to = Place::new(&home, Some(crate::keepers::kit::inventory::KIT_SUB));
         match move_assets(&client, &from, &to).await {
             Ok(report) if report.verified => {
                 eprintln!("[memory] moved the kit: {report:?}");
-                let _ = state.update_settings(|s| s.kit_moved = true);
+                save(&|s: &mut Settings| s.kit_moved = true);
                 let _ = move_assets(&client, &from, &to).await;
             }
             Ok(report) => eprintln!("[memory] kit not moved yet (will retry): {report:?}"),
@@ -226,6 +228,16 @@ mod tests {
         assert_eq!(super::unquote("\"desk-fact-1\""), "desk-fact-1");
         assert_eq!(super::keeper_sub("keeper-1"), "keeper-1");
         assert_eq!(super::keeper_sub("../x y"), "xy");
+    }
+
+    // DESK-ARCH-001: settle is handed the node, the settings and a save; with no node it saves nothing.
+    #[tokio::test]
+    async fn with_no_node_nothing_is_saved() {
+        let loc = crate::dkg::node::NodeLocation { home: Default::default(), port: 9, token: String::new() };
+        let client = crate::dkg::DkgClient::new(&loc);
+        let saved = std::cell::Cell::new(0);
+        super::settle(&client, crate::kernel::settings::Settings::default(), |_| saved.set(saved.get() + 1)).await;
+        assert_eq!(saved.get(), 0);
     }
 }
 
