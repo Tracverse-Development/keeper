@@ -81,7 +81,13 @@ def hear(base, token, text, path):
     for SETTLE seconds after the first line, at most 150 s). Returns the lines spoken."""
     before = len(path.read_text().splitlines()) if path.exists() else 0
     req = urllib.request.Request(f'{base}/api/window-turn', data=json.dumps({'text': text}).encode(), headers={'content-type': 'application/json', 'authorization': f'Bearer {token}'})
-    urllib.request.urlopen(req, timeout=10)
+    # The send itself is instant (the app answers 202); a slow answer means the app was busy, so
+    # it gets time, and a lost send is reported as a failed step, never a traceback (FIX-0075).
+    try:
+        urllib.request.urlopen(req, timeout=WINDOW_SEND_SECONDS)
+    except OSError as e:
+        print(f'      the window did not take {text!r} in {WINDOW_SEND_SECONDS} s ({e})')
+        return []
     started, last_change, seen = time.time(), time.time(), 0
     while time.time() - started < 150:
         said = spoken_since(path, before)
@@ -94,6 +100,7 @@ def hear(base, token, text, path):
 
 
 SETTLE = 8
+WINDOW_SEND_SECONDS = 45
 
 
 def speech(base, token, with_mind):

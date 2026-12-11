@@ -595,3 +595,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Fix:** the scheduler keys each reminder by keeper and id (`slot`); `Scheduler::forget_keeper(keeper)` cancels every reminder of that keeper and clears "snooze" when its last one was that keeper's; `keepers_remove` calls it once the keeper is going (after a successful erase, or without erasing). A cancel by id alone (deleting one reminder) still stops it as before.
 - **Guard:** `sdk::packs::reminders::clock::tests::a_forgotten_keepers_reminders_never_fire` (two keepers, same words, same time: forgetting one stops only its own; snooze cleared).
 - **Evidence:** the test passes; full `scripts/check.sh` in the commit.
+
+### FIX-0075 — The model smoke crashed when the window was slow to take a typed message (2026-12-11)
+- **Area:** `scripts/bench/smoke.py` (`hear`)
+- **Symptom:** the 0.26.0 release gate stopped in the model smoke's lesson step with a Python traceback (`socket.timeout`) after every other step passed: posting the message to `/api/window-turn` had a fixed 10 s limit while the app was still finishing the previous long spoken answer.
+- **Root cause:** the harness treated a slow send as a crash, with a limit far below how long the busy app can take; the same class as FIX-0073 (a bench step with one short fixed limit and no named failure).
+- **Fix:** the send gets `WINDOW_SEND_SECONDS` (45 s) and a lost send is reported as that step failing, with the message, never a traceback.
+- **Guard:** none automated beyond the release smoke itself (the harness is the test); the class is recorded in LES-021.
+- **Evidence:** the 0.26.0 release run after the fix (release-0.26.0c log).

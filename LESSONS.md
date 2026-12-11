@@ -100,3 +100,8 @@
 - **Context:** removing a keeper erased its whole memory from the node (FIX-0072), but its reminders were also held by the running app's scheduler, which kept them by id with no notion of their keeper: an erased reminder still spoke that session, and with erase-and-keep a repeating one would have written itself back into the just-erased memory (FIX-0074).
 - **Lesson:** an erasure is complete only when every live copy is stopped too: schedulers, timers, "last fired" slots, caches, waiting writes (the outbox). Stop the live copies BEFORE erasing the store, so nothing in flight writes back; and key live state by its owner so one owner's erase can't touch another's (two keepers' reminders shared an id).
 - **Rule added:** every erase path (`keepers/erase.rs`) names the live holders it stops; a new holder of personal data in the running app gets a forget-by-owner call wired into erasure in the same commit.
+
+### LES-021 — A bench step's limits are sized for a busy machine and fail by name (2026-12-11)
+- **Context:** three release runs in one day stopped on bench steps outside the change (FIX-0073: graph creation refused, sealed step hanging; FIX-0075: the window send's 10 s limit), each passing when run again.
+- **Lesson:** a release gate runs right after minutes of live tests and model turns; a step timed for an idle machine flakes there. A gate that flakes trains people to rerun until green, which hides a real failure.
+- **Rule added:** every bench request has its own limit sized for a loaded machine, a readiness wait where the app may still be starting, and a failure that names the step; idempotent node calls are retried once (`dkg/client.rs` `call`). A traceback from a harness is a harness bug.
