@@ -98,11 +98,18 @@ impl Memory {
     /// A forget that couldn't reach the node left kept scenes there: erase them now that the
     /// node is being read (DESK-ERASE-003). Costs nothing when no erase is owed.
     pub(super) async fn finish_owed_erase(&self) {
-        if super::scene_marks::pending(self.hot_key()) {
-            if let Err(e) = self.drop_scenes().await {
-                crate::kernel::log::error("memory", &format!("cached scenes are still waiting to be erased: {e}"));
-            }
+        if let Err(e) = self.finish_erase().await {
+            crate::kernel::log::error("memory", &format!("cached scenes are still waiting to be erased: {e}"));
         }
+    }
+
+    /// Finish an erase a forget still owes (the health list's "Finish now"); nothing to do is Ok.
+    /// The error says why it couldn't be finished, so the person is told, not only the log.
+    pub async fn finish_erase(&self) -> Result<()> {
+        if super::scene_marks::pending(self.hot_key()) {
+            self.drop_scenes().await?;
+        }
+        Ok(())
     }
 
     /// The local mark (`scene_marks`) is set first: if the node can't be reached, scenes left
@@ -241,6 +248,18 @@ mod tests {
         memory.recall("hello", "c1", "assistant").await.unwrap();
         assert_eq!(scenes_on_node(memory.clone()).await, 0, "erased once the node answered");
         assert!(!scene_marks::pending(memory.hot_key()));
+
+        // Again, finished by the health list's "Finish now" instead of a read (FIX-0089).
+        let later = "2026-12-11T10:05:00Z";
+        memory.write(&CachedScene { key: key("Explain tides"), question: "Explain tides".into(), reply: "The moon.".into(), panels: serde_json::from_value::<crate::stage::Panel>(serde_json::json!({"kind": "text", "title": "t", "body": "b"})).ok().into_iter().collect(), at: later.into() }).await;
+        down.forget_fact(&fact).await;
+        assert!(super::super::erase_owed(memory.hot_key()), "the health list sees it owed");
+        assert!(down.finish_erase().await.is_err(), "with the node still unreachable, Finish now says it failed");
+        assert!(super::super::erase_owed(memory.hot_key()), "and the erase stays owed");
+        memory.finish_erase().await.expect("the node answers now");
+        assert_eq!(scenes_on_node(memory.clone()).await, 0);
+        assert!(!super::super::erase_owed(memory.hot_key()), "nothing owed after Finish now");
+        down.finish_erase().await.expect("nothing owed: nothing to do, even offline");
     }
 
     /// DESK-ERASE-002 on a real node: forgetting a fact erases the scene cached under the question

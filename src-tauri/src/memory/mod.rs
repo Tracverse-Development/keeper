@@ -21,6 +21,7 @@ pub mod records;
 pub mod scene_cache;
 mod scene_marks;
 mod scrub;
+pub use scene_marks::pending as erase_owed;
 pub use scrub::{FORGOTTEN_TITLE, OLDER_CHATS};
 #[cfg(test)]
 mod live_test;

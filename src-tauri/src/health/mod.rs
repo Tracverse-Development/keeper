@@ -5,6 +5,7 @@
 //! - the memory node answers                      → start it (Keeper's own node)
 //! - this keeper's memory can be read             (the same read a turn makes)
 //! - nothing is waiting to be written             → send it now
+//! - no forget still owes an erase on the node    → finish it now
 //! - the keeper's mind is ready                   → sign in (Claude Code)
 //! - the voice helper is in place
 //! - the calendar may be read                     → ask for it
@@ -79,6 +80,27 @@ fn waiting() -> Check {
     }
 }
 
+/// The keepers with a forget whose erase the memory node still owes (it couldn't be reached at
+/// the time: FIX-0087). One per place, since two keepers can share one.
+fn owing_erase(state: &AppState) -> Vec<crate::kernel::settings::KeeperProfile> {
+    let mut seen = std::collections::HashSet::new();
+    state.settings().keepers.into_iter().filter(|k| {
+        let key = crate::keepers::place_of(k).key();
+        crate::memory::erase_owed(&key) && seen.insert(key)
+    }).collect()
+}
+
+/// Says when something the person asked to forget is still on the memory node: never shown,
+/// and erased the next time the node is read, or now with "Finish now". None when nothing is owed.
+fn owed_erase_check(keepers: &[String]) -> Option<Check> {
+    let names = match keepers {
+        [] => return None,
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    Some(check("erase", "Forgetting", Level::Warn, format!("Something you asked {names} to forget is still on the memory node, which couldn't be reached then. It is never shown, and it is erased the next time the memory node answers."), Some("Finish now")))
+}
+
 async fn mind(state: &AppState) -> Check {
     let Ok(keeper) = state.active_keeper() else { return check("mind", "The keeper's mind", Level::Bad, "No keeper is set up yet.", None) };
     if keeper.brain == "reflex" {
@@ -125,6 +147,7 @@ fn spending(state: &AppState) -> Option<Check> {
 pub async fn all(app: &AppHandle, state: &AppState) -> Vec<Check> {
     let mut out = node_and_memory(state).await;
     out.push(waiting());
+    out.extend(owed_erase_check(&owing_erase(state).into_iter().map(|k| k.name).collect::<Vec<_>>()));
     out.push(mind(state).await);
     out.push(voice());
     out.extend(calendar(app).await);
@@ -160,6 +183,11 @@ pub async fn health_fix(app: AppHandle, state: State<'_, AppState>, id: String) 
             crate::dkg::own_node::ensure_running(&state.settings().node_home).await?;
         }
         "waiting" => crate::memory::outbox::flush(&state.client()?).await,
+        "erase" => {
+            for keeper in owing_erase(&state) {
+                state.memory_for(&keeper)?.finish_erase().await?;
+            }
+        }
         "mind" => crate::brain::engines::setup::engine_sign_in("claude".into()).await?,
         "calendar" => {
             crate::pim::request_access(&app).await;
@@ -219,5 +247,16 @@ mod tests {
         assert_eq!(summary(&of(&[Level::Bad, Level::Warn])), "1 thing is not working.");
         assert_eq!(summary(&of(&[Level::Bad, Level::Bad])), "2 things are not working.");
         assert_eq!(summary(&[]), "Everything is working.");
+    }
+
+    // FIX-0089: an erase the node still owes is told, with a fix; nothing owed says nothing.
+    #[test]
+    fn an_owed_erase_is_told_with_a_fix() {
+        assert!(owed_erase_check(&[]).is_none());
+        let one = owed_erase_check(&["Maya".into()]).expect("owed");
+        assert_eq!((one.id, one.level, one.fix), ("erase", Level::Warn, Some("Finish now")));
+        assert!(one.detail.starts_with("Something you asked Maya to forget"), "{}", one.detail);
+        let three = owed_erase_check(&["Maya".into(), "Ada".into(), "Kofi".into()]).expect("owed");
+        assert!(three.detail.contains("Maya, Ada and Kofi"), "{}", three.detail);
     }
 }
