@@ -102,6 +102,8 @@ type OnDue = Arc<dyn Fn(Reminder) + Send + Sync>;
 #[derive(Clone)]
 pub struct Scheduler {
     on_due: OnDue,
+    /// Every reminder scheduled this session, by `slot` (its keeper and id: two keepers can hold
+    /// the same words at the same time, and a reminder's id is made from those).
     scheduled: Arc<Mutex<HashSet<String>>>,
     /// Reminders that come due before this moment wait for it (a focus session is running).
     held_until: Arc<Mutex<Option<DateTime<Utc>>>>,
@@ -109,6 +111,11 @@ pub struct Scheduler {
     cancelled: Arc<Mutex<HashSet<String>>>,
     /// The reminder that fired last (what "snooze" means).
     last: Arc<Mutex<Option<Reminder>>>,
+}
+
+/// A scheduled reminder's key: its keeper, then its id (a cancel by id alone still stops it).
+fn slot(keeper: &str, id: &str) -> String {
+    format!("{keeper}\u{0}{id}")
 }
 
 /// How often a held reminder looks whether the hold was lifted early.
@@ -140,7 +147,7 @@ impl Scheduler {
     /// Schedule once; scheduling the same reminder again (a reload) is a no-op.
     pub fn schedule(&self, reminder: Reminder) {
         let Some(due) = time::parse_iso(&reminder.due_at) else { return };
-        if !self.scheduled.lock().map(|mut s| s.insert(reminder.id.clone())).unwrap_or(false) {
+        if !self.scheduled.lock().map(|mut s| s.insert(slot(&reminder.keeper, &reminder.id))).unwrap_or(false) {
             return;
         }
         let (on_due, held_until, cancelled, last) = (self.on_due.clone(), self.held_until.clone(), self.cancelled.clone(), self.last.clone());
@@ -149,7 +156,7 @@ impl Scheduler {
             while let Some(more) = held_for(held_until.lock().ok().and_then(|h| *h), time::now()) {
                 tokio::time::sleep(more).await;
             }
-            if cancelled.lock().map(|c| c.contains(&reminder.id)).unwrap_or(false) {
+            if cancelled.lock().map(|c| c.contains(&reminder.id) || c.contains(&slot(&reminder.keeper, &reminder.id))).unwrap_or(false) {
                 return;
             }
             if let Ok(mut l) = last.lock() {
@@ -166,6 +173,22 @@ impl Scheduler {
         }
     }
 
+    /// Stop every reminder of `keeper` (its memory was erased, or it was removed): none of them
+    /// fires, and "snooze" no longer brings its last one back (FIX-0074). Returns how many.
+    pub fn forget_keeper(&self, keeper: &str) -> usize {
+        let mine = slot(keeper, "");
+        let theirs: Vec<String> = self.scheduled.lock().map(|s| s.iter().filter(|key| key.starts_with(&mine)).cloned().collect()).unwrap_or_default();
+        if let Ok(mut c) = self.cancelled.lock() {
+            c.extend(theirs.iter().cloned());
+        }
+        if let Ok(mut l) = self.last.lock() {
+            if l.as_ref().is_some_and(|r| r.keeper == keeper) {
+                *l = None;
+            }
+        }
+        theirs.len()
+    }
+
     /// The reminder that fired most recently, if any (snoozing brings it back).
     pub fn last_fired(&self) -> Option<Reminder> {
         self.last.lock().ok()?.clone()
@@ -176,6 +199,26 @@ impl Scheduler {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    // FIX-0074: a removed keeper's reminder, or one whose memory was erased, went off anyway
+    // (and a repeating one wrote itself back into the erased memory).
+    #[tokio::test]
+    async fn a_forgotten_keepers_reminders_never_fire() {
+        let fired = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen = fired.clone();
+        let clock = Scheduler::new(move |r| seen.lock().unwrap().push(r.keeper.clone()));
+        let soon = time::iso(time::now() + Duration::milliseconds(300));
+        for keeper in ["keeper-a", "keeper-b"] {
+            clock.schedule(Reminder::new("stretch", &soon, &time::now_iso()).repeating("", keeper));
+        }
+        assert_eq!(clock.forget_keeper("keeper-a"), 1);
+        tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+        // The same words at the same time in two keepers (one id): forgetting one stops only its own.
+        assert_eq!(*fired.lock().unwrap(), ["keeper-b"], "only the other keeper's reminder went off");
+        assert_eq!(clock.last_fired().map(|r| r.keeper), Some("keeper-b".into()));
+        clock.forget_keeper("keeper-b");
+        assert!(clock.last_fired().is_none(), "snooze has nothing of a forgotten keeper's to bring back");
+    }
 
     // FIX-0069: a reminder that names a day ("tomorrow at 9 am", "on Friday at 2 pm").
     #[test]

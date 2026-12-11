@@ -26,6 +26,8 @@ pub async fn keepers_remove(state: State<'_, AppState>, id: String, erase: bool)
         }
         erase_memory(&state, &keeper).await?;
     }
+    // Its reminders scheduled this session leave with it: none goes off later (FIX-0074).
+    state.reminders.forget_keeper(&id);
     // Its personal pictures are personal data: they go with it.
     for (kind, _) in kit::personal::KINDS {
         kit::personal::remove(&id, kind)?;
