@@ -99,55 +99,8 @@ pub fn repeat_words(repeat: &str) -> &'static str {
 
 type OnDue = Arc<dyn Fn(Reminder) + Send + Sync>;
 
-/// What a cancel found: the reminder had not fired (it now never will), or it already went off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cancelled {
-    Before,
-    AlreadyWent,
-}
-
-/// What the person cancelled and what fired, kept under ONE lock so that firing and cancelling
-/// are decided one after the other, never both (DESK-REMIND-RACE-001): a reminder fires only if
-/// no cancel came first, and a cancel learns whether it came too late.
-#[derive(Default)]
-struct Marks {
-    /// By id, or by slot (a keeper's whole set, `forget_keeper`).
-    cancelled: HashSet<String>,
-    /// By id: the reminders that fired this session.
-    fired: HashSet<String>,
-}
-
-impl Marks {
-    fn is_cancelled(&self, keeper: &str, id: &str) -> bool {
-        self.cancelled.contains(id) || self.cancelled.contains(&slot(keeper, id))
-    }
-
-    /// Fire this reminder now? Yes unless it was cancelled; once yes, a cancel learns it went off.
-    fn claim(&mut self, keeper: &str, id: &str) -> bool {
-        if self.is_cancelled(keeper, id) {
-            return false;
-        }
-        self.fired.insert(id.to_string());
-        true
-    }
-
-    /// Never fire `id` (and, if it repeats, never bring it round again); say whether it already went.
-    fn cancel(&mut self, id: &str) -> Cancelled {
-        self.cancelled.insert(id.to_string());
-        if self.fired.contains(id) {
-            Cancelled::AlreadyWent
-        } else {
-            Cancelled::Before
-        }
-    }
-}
-
-/// The marks, even if a thread panicked holding them: a reminder must neither fire after a
-/// cancel nor be lost because of an unrelated panic.
-fn marked<T>(marks: &Mutex<Marks>, f: impl FnOnce(&mut Marks) -> T) -> T {
-    let mut guard = marks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    f(&mut guard)
-}
+pub use super::marks::Cancelled;
+use super::marks::{marked, Marks};
 
 #[derive(Clone)]
 pub struct Scheduler {
@@ -164,7 +117,7 @@ pub struct Scheduler {
 }
 
 /// A scheduled reminder's key: its keeper, then its id (a cancel by id alone still stops it).
-fn slot(keeper: &str, id: &str) -> String {
+pub(super) fn slot(keeper: &str, id: &str) -> String {
     format!("{keeper}\u{0}{id}")
 }
 
@@ -223,6 +176,12 @@ impl Scheduler {
         marked(&self.marks, |m| m.cancel(id))
     }
 
+    /// A reminder moved to another time does not fire at this one; says whether it already went
+    /// (then it stays as history, and a repeating one still comes round as usual).
+    pub fn skip(&self, id: &str) -> Cancelled {
+        marked(&self.marks, |m| m.skip(id))
+    }
+
     /// Was this reminder cancelled (by id, or with its keeper's whole set)? A repeating reminder
     /// asks before it is written for its next time.
     pub fn was_cancelled(&self, keeper: &str, id: &str) -> bool {
@@ -252,32 +211,6 @@ impl Scheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // DESK-REMIND-RACE-001: firing and cancelling are decided under one lock, never both.
-    #[test]
-    fn clock_a_cancel_and_a_fire_never_both_win() {
-        let mut m = Marks::default();
-        assert!(m.claim("k", "a"), "nothing cancelled it: it fires");
-        assert_eq!(m.cancel("a"), Cancelled::AlreadyWent, "a cancel after it fired is told so");
-        assert_eq!(m.cancel("b"), Cancelled::Before);
-        assert!(!m.claim("k", "b"), "a cancel before it fired stops it");
-        m.cancelled.insert(slot("k", "c"));
-        assert!(!m.claim("k", "c"), "a keeper's whole set, cancelled by slot");
-        assert!(m.claim("other", "c"), "only that keeper's");
-    }
-
-    #[test]
-    fn clock_racing_threads_never_both_fire_and_cancel() {
-        for round in 0..300 {
-            let marks = Arc::new(Mutex::new(Marks::default()));
-            let id = format!("r{round}");
-            let (m1, m2, i1, i2) = (marks.clone(), marks.clone(), id.clone(), id.clone());
-            let fire = std::thread::spawn(move || marked(&m1, |m| m.claim("k", &i1)));
-            let cancel = std::thread::spawn(move || marked(&m2, |m| m.cancel(&i2)));
-            let (fired, cancelled) = (fire.join().unwrap(), cancel.join().unwrap());
-            assert_eq!(fired, cancelled == Cancelled::AlreadyWent, "round {round}: it fired exactly when the cancel was told it went");
-        }
-    }
 
     #[test]
     fn clock_a_cancelled_repeating_reminder_does_not_come_round() {
