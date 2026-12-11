@@ -250,13 +250,15 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     // A fresh visual answer is kept under its question (never one made from a service it read, such
     // as mail or a calendar: those change by the minute); a lesson's cards are prepared next.
     let taught_or_forgot = !thought.remember.is_empty() || !forget.is_empty();
-    if !answer.cached && thought.read.is_empty() && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
+    let read_a_service = !thought.read.is_empty();
+    if !answer.cached && !read_a_service && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
         if let Some(scene) = dated_scene(said, &reply, &panels, &at) {
             later.add(&scene, "scene");
         }
     }
     // A turn that taught or forgot a fact prepares no cards: they would be kept with its words.
-    if !taught_or_forgot {
+    // Nor does one that read a service: its cards' titles carry what the mail or calendar said.
+    if !taught_or_forgot && !read_a_service {
         super::prefetch::spawn(app, keeper, identity, recall.facts.clone(), &panels);
     }
     // The scene is kept with the turn, so reopening the chat brings its panels back.

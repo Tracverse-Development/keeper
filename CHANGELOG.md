@@ -8,6 +8,11 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [0.34.0] - 2026-12-12
+
+### Added
+- **Your keeper can read your Gmail.** In Assistant mode, with Gmail switched on in Settings, Connections, a keeper whose brain is Claude Code can search your mail and read a conversation to answer you ("did Sam write back?", "what did the school send this week?"), through your own Claude account. It only reads: it can't send, reply, draft, label or delete mail there, and it answers in its own words rather than repeating whole messages. What it read is used for that answer only: it isn't saved as a visual answer or turned into prepared cards. Writing an email still opens one in your mail app for you to send.
+
 ## [0.33.0] - 2026-12-11
 
 ### Fixed

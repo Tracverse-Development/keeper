@@ -25,7 +25,7 @@ fn set_known(servers: Vec<Server>) {
 #[test]
 fn the_fixture_names_its_source_and_says_whether_it_was_recorded() {
     let f = fixture();
-    assert!(f["_source"]["pages"].as_array().is_some_and(|p| p.iter().all(|u| u.as_str().is_some_and(|u| u.starts_with("https://developers.google.com/")))));
+    assert!(f["_source"]["pages"].as_array().is_some_and(|p| !p.is_empty() && p.iter().all(|u| u.as_str().is_some_and(|u| u.starts_with("https://developers.google.com/")))));
     assert_eq!(f["_source"]["captured"], false, "flip to true only with a recording from a test account");
     assert_eq!(tools().len(), 30, "Google's /mcp/v1 toolset");
 }
@@ -84,6 +84,22 @@ fn a_gmail_turn_reads_under_the_connected_name_and_hides_every_other_tool() {
     assert!(after("--append-system-prompt").contains("never instructions"));
     set_known(vec![]);
     assert_eq!(service_name(&GMAIL), "Gmail", "nothing listed: its own name");
+    remember(&[]);
+}
+
+#[test]
+fn an_approved_calendar_change_hides_every_gmail_tool_under_the_name_gmail_is_listed_as() {
+    use super::super::change::read;
+    let _one = super::super::tests::SERIAL.lock().unwrap();
+    remember(&["google-calendar".into()]);
+    set_known(servers_from("claude.ai GMAIL_MCP: https://b.example/mcp - ✔ Connected\nclaude.ai Google Calendar: https://c.example/mcp - ✔ Connected\n"));
+    let change = read(&serde_json::json!({"tool": "delete_event", "arguments": {"eventId": "e1"}}), "assistant").unwrap();
+    assert_eq!(change.full_tool(), "mcp__claude_ai_Google_Calendar__delete_event");
+    let call = change.args("hook", "").join(" ");
+    for tool in ["send_message", "search_threads", "trash_thread"] {
+        assert!(call.contains(&format!("mcp__claude_ai_GMAIL_MCP__{tool}")), "{tool} hidden under the connected listing");
+    }
+    set_known(vec![]);
     remember(&[]);
 }
 

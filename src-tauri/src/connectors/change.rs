@@ -97,7 +97,7 @@ pub fn read(raw: &Value, mode: &str) -> Option<Change> {
     }
     let turn = for_turn(mode, false)?;
     let (connector, tool) = turn.using.iter().find_map(|c| {
-        let prefix = format!("{}__", tool_prefix(c.service));
+        let prefix = format!("{}__", tool_prefix(&super::service_name(c)));
         // The bare name ("create_event") or this service's full name; never another service's.
         let bare = if named.contains("__") { named.strip_prefix(&prefix)? } else { named };
         c.writes.iter().find(|w| **w == bare).map(|w| (*c, *w))
@@ -141,7 +141,13 @@ impl Change {
 
     /// The tool's name as Claude Code knows it (`mcp__claude_ai_Google_Calendar__create_event`).
     pub fn full_tool(&self) -> String {
-        format!("{}__{}", tool_prefix(self.service), self.tool)
+        format!("{}__{}", tool_prefix(&self.listed_as()), self.tool)
+    }
+
+    /// The name the service is used under now (`super::service_name`): the listing that is
+    /// connected when claude.ai lists one service under two names.
+    fn listed_as(&self) -> String {
+        CATALOGUE.iter().find(|c| c.service == self.service).map(super::service_name).unwrap_or_else(|| self.service.to_string())
     }
 
     fn text(&self, key: &str) -> Option<String> {
@@ -225,13 +231,15 @@ impl Change {
 
     /// The flags for the one call: no built-in tool, only this writing tool allowed, every other
     /// tool of every known service hidden, and the change guard on every call.
-    fn args(&self, hook: &str, model: &str) -> Vec<String> {
+    pub(super) fn args(&self, hook: &str, model: &str) -> Vec<String> {
         let full = self.full_tool();
         let mut hidden: Vec<String> = vec![BUILT_IN.to_string()];
         for c in CATALOGUE {
-            hidden.extend(c.reads.iter().chain(c.writes.iter()).map(|t| format!("{}__{t}", tool_prefix(c.service))).filter(|t| *t != full));
+            let prefix = tool_prefix(&super::service_name(c));
+            hidden.extend(c.reads.iter().chain(c.writes).chain(c.refuses).map(|t| format!("{prefix}__{t}")).filter(|t| *t != full));
         }
-        hidden.extend(status::known_servers().into_iter().filter(|s| !(s.from_claude_ai && s.name == self.service)).map(|s| s.prefix()));
+        let listed_as = self.listed_as();
+        hidden.extend(status::known_servers().into_iter().filter(|s| !(s.from_claude_ai && s.name == listed_as)).map(|s| s.prefix()));
         let settings = json!({ "hooks": { "PreToolUse": [ { "matcher": "*", "hooks": [ { "type": "command", "command": hook, "timeout": 10 } ] } ] } }).to_string();
         let mut a: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "", "--disable-slash-commands", "--setting-sources", ""].map(String::from).to_vec();
         a.extend(["--settings".into(), settings, "--allowedTools".into(), full, "--disallowedTools".into(), hidden.join(" "), "--max-turns".into(), "3".into()]);
@@ -325,6 +333,7 @@ mod tests {
         assert_eq!(after("--allowedTools"), "mcp__claude_ai_Google_Calendar__delete_event");
         let hidden = after("--disallowedTools");
         assert!(hidden.contains("Bash") && hidden.contains("__create_event") && hidden.contains("__list_events"));
+        assert!(hidden.contains("__send_message") && hidden.contains("__search_threads"), "every catalogue service's tools, refused ones too");
         assert!(!hidden.split(' ').any(|t| t == "mcp__claude_ai_Google_Calendar__delete_event"));
         assert!(after("--settings").contains("--change-guard"));
         assert_eq!(after("--tools"), "");
