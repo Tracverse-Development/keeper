@@ -147,6 +147,20 @@ pub fn note_set(reminder: &Reminder) {
     }
 }
 
+/// "It": the reminder set or gone off in the last `RECENT`, the newer of the two, and whether it
+/// is still set (true) or has gone off (false). None when neither happened lately.
+pub fn recent(clock: &super::Scheduler) -> Option<(Reminder, bool)> {
+    let now = time::now();
+    let set = LAST_SET.lock().ok().and_then(|l| l.clone()).filter(|(_, at)| now - *at < RECENT);
+    let fired = clock.last_fired().filter(|r| time::parse_iso(&r.due_at).is_some_and(|d| now - d < RECENT));
+    match (set, fired) {
+        (Some((s, _)), Some(f)) => Some(if time::parse_iso(&f.due_at) > time::parse_iso(&s.at) { (f, false) } else { (s, true) }),
+        (Some((s, _)), None) => Some((s, true)),
+        (None, Some(f)) => Some((f, false)),
+        (None, None) => None,
+    }
+}
+
 /// "move it to 3", "make it 4:30 pm", "change that to 17:00", "actually, 6pm": the hour and minute,
 /// and whether am/pm was said (`{"hour", "minute", "half"?}`).
 pub const MOVE: &str = r"(?i)^(?:actually,?\s+)?(?:please\s+)?(?:(?:move|change|push|make|set)\s+(?:it|that|this)(?:\s+(?:to|for))?\s+|(?:actually,?\s+)(?:at\s+)?)(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m\.?)?(?:\s+instead)?\s*[.!]?$";
@@ -182,15 +196,9 @@ pub fn next_at(hour: u32, minute: u32, half: Option<&str>, now: chrono::DateTime
 /// taken off the clock and out of memory, and set again at the new time.
 pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<String> {
     let now = time::now();
-    let set = LAST_SET.lock().ok().and_then(|l| l.clone()).filter(|(_, at)| now - *at < RECENT);
-    let fired = state.reminders.last_fired().filter(|r| time::parse_iso(&r.due_at).is_some_and(|d| now - d < RECENT));
-    let it = match (set, fired) {
-        (Some((s, _)), Some(f)) => if time::parse_iso(&f.due_at) > time::parse_iso(&s.at) { (f, false) } else { (s, true) },
-        (Some((s, _)), None) => (s, true),
-        (None, Some(f)) => (f, false),
-        (None, None) => return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into()),
+    let Some((reminder, still_set)) = recent(&state.reminders) else {
+        return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into());
     };
-    let (reminder, still_set) = it;
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
     let minute = input["minute"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
     let Some(at) = next_at(hour, minute, input["half"].as_str(), now.with_timezone(&chrono::Local)) else { return Ok("That isn't a time I can set.".into()) };
