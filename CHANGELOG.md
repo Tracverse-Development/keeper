@@ -15,6 +15,7 @@ refinements.
 
 ### Fixed
 - **A reminder you cancel just as it comes due stays cancelled.** It could still go off if the cancel landed at that moment; and if it had already gone off, Keeper now says so instead of "I won't remind you". A repeating reminder cancelled while it is being said no longer comes round again, and moving one as it goes off no longer leaves the old time set too (FIX-0096).
+- **Moving a repeating reminder moves just that one time.** "Move it to 3" on a daily or weekly reminder used to stop the whole series when you moved it before it was due; now the series carries on at its usual time, as in a calendar (FIX-0097).
 
 ## [0.33.0] - 2026-12-11
 
