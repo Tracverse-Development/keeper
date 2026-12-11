@@ -35,6 +35,15 @@ pub struct MindUsed {
 /// When the person changes course mid-run (`engines::cli::redirect`), the engine is started
 /// again with their correction and the steps already done (`redirect`), up to `redirect::MOST`
 /// times; the answer then carries every step and correction of the turn.
+/// The last word on acting (DESK-ACT-001): an engine Keeper cannot check before each command
+/// never gets tools, whatever path built this context.
+fn within_reach(engine: &str, ctx: &Context) -> Context {
+    if ctx.may_act && !engines::may_act(engine) {
+        return Context { may_act: false, guard: None, ..ctx.clone() };
+    }
+    ctx.clone()
+}
+
 pub async fn think(keeper: &KeeperProfile, ctx: &Context, progress: &(dyn Fn(Progress) + Sync)) -> (Thought, MindUsed) {
     let id = keeper.brain.as_str();
     let model = keeper.model.as_str();
@@ -50,7 +59,8 @@ pub async fn think(keeper: &KeeperProfile, ctx: &Context, progress: &(dyn Fn(Pro
     };
     let mut corrections: Vec<String> = Vec::new();
     let mut before: Vec<AgentStep> = Vec::new();
-    let mut asked = ctx.clone();
+    let mut asked = within_reach(id, ctx);
+    let ctx = &asked.clone();
     let attempt = loop {
         let attempt = attempt(id, model, &asked, &recording).await;
         let redirected = matches!(&attempt, Some(Err(crate::kernel::DeskError::Brain(m))) if m == engines::cli::REDIRECTED);
@@ -103,5 +113,20 @@ fn settle(id: &str, model: &str, ctx: &Context, attempt: Option<crate::kernel::R
             (reflex::think(ctx), builtin(Some(format!("{}: {e}", engines::label(id)))))
         }
         _ => (reflex::think(ctx), builtin(None)),
+    }
+}
+
+#[cfg(test)]
+mod reach_tests {
+    use super::*;
+
+    // DESK-ACT-001: Codex, Gemini and Hermes never receive tools, even from a context that asks.
+    #[test]
+    fn only_an_engine_checked_before_each_command_gets_tools() {
+        let acting = Context { said: "tidy my Downloads".into(), assistant_name: "K".into(), identity: String::new(), facts: vec![], recent: vec![], elsewhere: vec![], now_local: String::new(), may_act: true, visual: false, guard: None, can_act: true, job: String::new(), feelings: None, style: String::new(), attached: None, page: None };
+        for engine in ["codex", "gemini", "hermes", "ollama", "unknown"] {
+            assert!(!within_reach(engine, &acting).may_act, "{engine}");
+        }
+        assert!(within_reach("claude", &acting).may_act);
     }
 }

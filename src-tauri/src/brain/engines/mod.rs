@@ -29,21 +29,29 @@ pub struct EngineSpec {
     pub label: &'static str,
     pub blurb: &'static str,
     pub place: Place,
-    /// Can it act on the computer (run commands, edit files) when allowed?
+    /// Can it act on the computer (run commands, edit files) when allowed? Only an engine whose
+    /// every command Keeper checks BEFORE it runs (Claude Code: the look, plan and keep hooks,
+    /// FIX-0077/0078) may act. Codex, Gemini and Hermes stay talking-only until theirs is proven
+    /// (DESK-ACT-001): an after-the-fact stop or an instruction is not a gate.
     pub can_act: bool,
 }
 
 pub const CATALOGUE: &[EngineSpec] = &[
     EngineSpec { id: "claude", label: "Claude Code", blurb: "Your Claude subscription, through the Claude Code app on this Mac.", place: Place::Cloud, can_act: true },
-    EngineSpec { id: "codex", label: "Codex", blurb: "Your ChatGPT subscription, through OpenAI's Codex app.", place: Place::Cloud, can_act: true },
-    EngineSpec { id: "gemini", label: "Gemini CLI", blurb: "Your Google account, through the Gemini CLI.", place: Place::Cloud, can_act: true },
-    EngineSpec { id: "hermes", label: "Hermes + Blackbox", blurb: "The Hermes agent, with Agent Blackbox guarding every action.", place: Place::Cloud, can_act: true },
+    EngineSpec { id: "codex", label: "Codex", blurb: "Your ChatGPT subscription, through OpenAI's Codex app.", place: Place::Cloud, can_act: false },
+    EngineSpec { id: "gemini", label: "Gemini CLI", blurb: "Your Google account, through the Gemini CLI.", place: Place::Cloud, can_act: false },
+    EngineSpec { id: "hermes", label: "Hermes + Blackbox", blurb: "The Hermes agent, with Agent Blackbox guarding every action.", place: Place::Cloud, can_act: false },
     EngineSpec { id: "ollama", label: "Local model", blurb: "A model running on this Mac through Ollama.", place: Place::Device, can_act: false },
     EngineSpec { id: "reflex", label: "Built-in mind", blurb: "No model: memory, reminders, apps. Always available.", place: Place::Device, can_act: false },
 ];
 
 pub fn spec(id: &str) -> Option<&'static EngineSpec> {
     CATALOGUE.iter().find(|e| e.id == id)
+}
+
+/// Whether the engine `id` may act on the computer at all (`EngineSpec::can_act`; unknown: no).
+pub fn may_act(id: &str) -> bool {
+    spec(id).is_some_and(|s| s.can_act)
 }
 
 pub fn label(id: &str) -> &'static str {
@@ -165,6 +173,14 @@ pub fn stopped_by_plan(verdict: &str, steps: Vec<crate::brain::context::AgentSte
 
 #[cfg(test)]
 mod tests {
+    // DESK-ACT-001: only an engine with a proven before-each-command check acts on the computer.
+    #[test]
+    fn only_claude_code_acts_until_another_engine_is_checked_before_each_command() {
+        let acting: Vec<&str> = super::CATALOGUE.iter().filter(|e| e.can_act).map(|e| e.id).collect();
+        assert_eq!(acting, ["claude"], "an engine joins only with its PreToolUse-style check proven live");
+        assert!(!super::may_act("codex") && !super::may_act("gemini") && !super::may_act("hermes") && !super::may_act("unknown"));
+    }
+
     #[test]
     fn codex_is_ready_only_when_installed_and_signed_in() {
         assert!(super::codex_verdict(false, None).unwrap().starts_with("Install Codex"), "FIX-0068");

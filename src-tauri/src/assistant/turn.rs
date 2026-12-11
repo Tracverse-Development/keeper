@@ -293,9 +293,9 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
 pub(super) fn base_context(state: &AppState, keeper: &KeeperProfile, said: &str) -> Context {
     let role = crate::keepers::kit::roles::get(&keeper.role);
     // A mode that looks or acts uses the computer only when the person allows acting in Settings,
-    // and never on a child profile.
+    // never on a child profile, and only through an engine Keeper checks before each command.
     let child = crate::kernel::child_lock::on();
-    let can_act = !child && state.settings().agent_actions && role.uses_computer();
+    let can_act = !child && state.settings().agent_actions && role.uses_computer() && crate::brain::engines::may_act(&keeper.brain);
     Context {
         said: said.to_string(),
         assistant_name: keeper.name.clone(),

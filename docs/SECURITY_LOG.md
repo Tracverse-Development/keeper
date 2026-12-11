@@ -67,3 +67,8 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 - **Where:** `src-tauri/src/assistant/turn.rs` (remember / forget); fixed in `assistant/grounding.rs` (FIX-0079)
 - **Severity:** Medium
 - **Status:** Fixed: on any turn that read outside material (a file, the browser page, engine tool steps, connector reads), a fact is kept only if its names, numbers and addresses and at least one meaning word came from the person's own words that turn, and a forget must share a word with them; refused facts are named in the reply. Proven live (3 facts the mind took from a planted file, 0 kept). Open: facts the person asks Keeper to take FROM a file are refused too, until a confirm card exists (DESK-GROUND-001).
+
+### 2026-12-11 — Engines Keeper cannot check before each command could still act on the computer
+- **Where:** `src-tauri/src/brain/engines/` (codex `danger-full-access`, gemini `--yolo`, hermes), `assistant/turn.rs`; fixed by FIX-0080
+- **Severity:** Medium
+- **Status:** Fixed: only an engine whose every command Keeper judges before it runs may act (today Claude Code); Codex, Gemini and Hermes are talking-only, enforced where the turn is built and again where every engine is called. Re-enabling one needs its before-each-command check proven live (Codex has PreToolUse hooks; needs a signed-in test run).
