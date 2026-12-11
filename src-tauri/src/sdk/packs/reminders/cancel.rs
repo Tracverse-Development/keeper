@@ -93,6 +93,10 @@ pub async fn cancel(input: &Value, cx: &Cx<'_>) -> Result<Done> {
     let ahead = super::upcoming(cx).await;
     let now = time::now();
     if input["it"].as_bool().unwrap_or(false) {
+        // Already cancelled moments ago: say so, never cancel some other reminder in its place.
+        if let (None, Some(gone)) = (super::recent::recent(cx.reminders), super::recent::cancelled_lately(cx.reminders)) {
+            return Ok(Done::said(format!("The reminder to {} is already cancelled.", gone.text.trim_end_matches('.'))));
+        }
         return match pick(super::recent::recent(cx.reminders), &ahead) {
             Pick::Cancel(one) => remove(&one, cx).await,
             Pick::AlreadyWent(it) => Ok(Done::said(format!("The reminder to {} has already gone off, so there's nothing left to cancel.", it.text.trim_end_matches('.')))),

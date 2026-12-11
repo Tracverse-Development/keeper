@@ -53,6 +53,8 @@ pub async fn come_round(state: &AppState, fired: &Reminder) {
     let Ok(memory) = state.memory_for(&keeper) else { return };
     let again = Reminder::new(&fired.text, &time::iso(next), &time::now_iso()).repeating(&fired.repeat, &keeper.id);
     memory.write(&again).await;
+    // The moved one is "it" now: "move it to 5" or "cancel it" next acts on it, not the old time.
+    super::recent::note_set(&again);
     state.reminders.schedule(again);
 }
 
@@ -178,6 +180,9 @@ pub fn next_at(hour: u32, minute: u32, half: Option<&str>, now: chrono::DateTime
 pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<String> {
     let now = time::now();
     let Some((reminder, still_set)) = super::recent::recent(&state.reminders) else {
+        if let Some(gone) = super::recent::cancelled_lately(&state.reminders) {
+            return Ok(format!("The reminder to {} was cancelled, so there's nothing to move. Say it again with a time to set it anew.", gone.text.trim_end_matches('.')));
+        }
         return Ok("There's no reminder to move just now. Say which one, like: remind me to call Maya at 3 pm.".into());
     };
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
