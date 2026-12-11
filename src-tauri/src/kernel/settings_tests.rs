@@ -80,6 +80,14 @@ fn a_damaged_file_is_kept_aside_with_every_byte() {
         let aside = aside_in(&dir);
         assert_eq!(aside.len(), 1, "{name}");
         assert_eq!(std::fs::read(&aside[0]).unwrap(), bytes, "{name}: kept whole");
+        // A second damaged file in the same second is kept beside the first, never onto it.
+        std::fs::write(&file, b"second").unwrap();
+        Settings::load_from(&file);
+        let mut kept: Vec<Vec<u8>> = aside_in(&dir).iter().map(|p| std::fs::read(p).unwrap()).collect();
+        kept.sort();
+        let mut want = vec![bytes.to_vec(), b"second".to_vec()];
+        want.sort();
+        assert_eq!(kept, want, "{name}: both kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

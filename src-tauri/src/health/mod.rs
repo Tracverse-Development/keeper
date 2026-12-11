@@ -104,10 +104,16 @@ fn owed_erase_check(keepers: &[String]) -> Option<Check> {
 
 /// Says when Keeper's settings couldn't be read and it started fresh, so setup appearing again is
 /// explained, and where the old file is kept (FIX-0092). None when nothing was ever set aside.
-fn settings_set_aside(newest: Option<&str>) -> Option<Check> {
+/// Told for a week (`TOLD_FOR_DAYS`), then old news; `now` is local time, as the name is.
+fn settings_set_aside(newest: Option<&str>, now: chrono::NaiveDateTime) -> Option<Check> {
+    use crate::kernel::settings::{SET_ASIDE_PREFIX, TOLD_FOR_DAYS};
     let name = newest?;
-    let when = name.strip_prefix(crate::kernel::settings::SET_ASIDE_PREFIX).and_then(|stamp| chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok()).map(|t| format!(" on {}", t.format("%-d %B %Y")));
-    Some(check("settings", "Settings", Level::Warn, format!("Keeper couldn't read its settings{}, so it started fresh. The old file is kept in Keeper's folder as {name}, so nothing in it is lost.", when.unwrap_or_default()), None))
+    let stamp = name.strip_prefix(SET_ASIDE_PREFIX)?.get(..15)?;
+    let when = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok()?;
+    if now - when > chrono::Duration::days(TOLD_FOR_DAYS) {
+        return None;
+    }
+    Some(check("settings", "Settings", Level::Warn, format!("Keeper couldn't read its settings on {}, so it started fresh. The old file is kept in Keeper's folder as {name}, so nothing in it is lost. This note goes away after a week.", when.format("%-d %B %Y")), None))
 }
 
 async fn mind(state: &AppState) -> Check {
@@ -157,7 +163,7 @@ pub async fn all(app: &AppHandle, state: &AppState) -> Vec<Check> {
     let mut out = node_and_memory(state).await;
     out.push(waiting());
     out.extend(owed_erase_check(&owing_erase(state).into_iter().map(|k| k.name).collect::<Vec<_>>()));
-    out.extend(settings_set_aside(crate::kernel::settings::set_aside_files().first().map(String::as_str)));
+    out.extend(settings_set_aside(crate::kernel::settings::set_aside_files().first().map(String::as_str), chrono::Local::now().naive_local()));
     out.push(mind(state).await);
     out.push(voice());
     out.extend(calendar(app).await);
@@ -273,8 +279,12 @@ mod tests {
     // FIX-0092: settings kept aside are told, with when and where; none kept says nothing.
     #[test]
     fn settings_kept_aside_are_told() {
-        assert!(settings_set_aside(None).is_none());
-        let c = settings_set_aside(Some("settings.json.bad-20261211-131500")).expect("told");
+        let at = |s: &str| chrono::NaiveDateTime::parse_from_str(s, "%Y%m%d-%H%M%S").unwrap();
+        let now = at("20261212-090000");
+        assert!(settings_set_aside(None, now).is_none());
+        assert!(settings_set_aside(Some("settings.json.bad-20261201-131500"), now).is_none(), "a week later it is old news");
+        assert!(settings_set_aside(Some("settings.json.bad-20261211-131500-2"), now).is_some(), "a second one in the same second");
+        let c = settings_set_aside(Some("settings.json.bad-20261211-131500"), now).expect("told");
         assert_eq!((c.id, c.level, c.fix), ("settings", Level::Warn, None));
         assert!(c.detail.starts_with("Keeper couldn't read its settings on 11 December 2026, so it started fresh."), "{}", c.detail);
         assert!(c.detail.contains("as settings.json.bad-20261211-131500"), "{}", c.detail);

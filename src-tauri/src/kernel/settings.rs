@@ -13,7 +13,7 @@ use super::paths;
 #[path = "settings_aside.rs"]
 mod aside;
 use aside::set_aside;
-pub use aside::{set_aside_files, SET_ASIDE_PREFIX};
+pub use aside::{set_aside_files, SET_ASIDE_PREFIX, TOLD_FOR_DAYS};
 
 /// Which voice speaks the replies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
