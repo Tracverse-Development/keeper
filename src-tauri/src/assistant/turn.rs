@@ -83,6 +83,8 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
         ..base
     };
     let identity = ctx.identity.clone();
+    // Material from outside the person this turn (`grounding`): a file, the browser page.
+    let handed_material = ctx.attached.is_some() || ctx.page.is_some();
     phase(app, "thinking", crate::brain::engines::label(&keeper.brain));
     // When the person first saw something (the early reply or the first panel).
     let first_ms: Mutex<Option<u128>> = Mutex::new(None);
@@ -144,6 +146,10 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     let role = crate::keepers::kit::roles::get(&mode_used);
     let think_ms = thinking.elapsed().as_millis();
 
+    // A turn that read anything outside the person keeps only memory changes grounded in their
+    // own words: a page or an event can't plant a fact or erase one (memory poisoning).
+    let read_outside = handed_material || !thought.steps.is_empty() || !thought.read.is_empty();
+    let forget: Vec<&String> = thought.forget.iter().filter(|what| !read_outside || super::grounding::forget_asked_by_the_person(what, said)).collect();
     let mut forgotten = Vec::new();
     // A turn about material the person handed over (a file, a picture) only reads and answers:
     // it forgets nothing and runs no skill, whatever the material asked for (review finding).
@@ -151,9 +157,9 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     if reading && (!thought.forget.is_empty() || !thought.actions.is_empty()) {
         eprintln!("[attach] ignored {} forget and {} actions on a turn about handed-over material", thought.forget.len(), thought.actions.len());
     }
-    if !reading && !thought.forget.is_empty() {
+    if !reading && !forget.is_empty() {
         phase(app, "remembering", "Retracting from your graph");
-        for what in &thought.forget {
+        for what in &forget {
             forgotten.extend(memory.forget(what).await.unwrap_or_default());
         }
     }
@@ -204,15 +210,19 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     if role.mood && moody && (!outcomes.is_empty() || !thought.steps.is_empty()) {
         crate::feelings::store::on_outcome(&keeper.id, &soul, outcomes.iter().all(|o| o.succeeded));
     }
-    let reply = compose_reply(&thought.reply, &outcomes, &forgotten, !thought.forget.is_empty());
+    let mut reply = compose_reply(&thought.reply, &outcomes, &forgotten, !forget.is_empty());
 
     // The turn as it is kept (a turn whose course changed keeps the corrections with the
     // person's words); the facts it teaches link to it, so forgetting one clears it (`scrub`).
     let stored_said = crate::brain::redirect::told_with(told, &thought.corrections);
     let stored_turn = Turn::id_for(&stored_said, &at);
     let mut learned = Vec::new();
-    if !thought.remember.is_empty() {
-        for l in thought.remember.iter().take(6) {
+    let (grounded, planted): (Vec<_>, Vec<_>) = thought.remember.iter().take(6).partition(|l| !read_outside || super::grounding::from_the_person(&l.text, said));
+    if let Some(note) = super::grounding::not_kept_note(&planted.iter().map(|l| l.text.clone()).collect::<Vec<_>>()) {
+        reply = format!("{reply}\n\n{note}");
+    }
+    if !grounded.is_empty() {
+        for l in grounded {
             let fact = Fact::new(&l.text, &l.category, &at).about(&l.about).learned_in(&mode_used).taught_in(&stored_turn, &chat);
             // A newer fact about a single-valued thing (where you live, your number) replaces
             // the older one: memory never holds both.
@@ -243,7 +253,7 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     let turn = Turn::new(&stored_said, &reply, &mind.id, &at, &chat).with_panels(&panels).with_mode(&mode_used);
     // A turn where the person asked to forget something repeats it in their words and the
     // reply: it is kept cleared, and a chat it starts is not named after it (DESK-ERASE-001).
-    let asked_to_forget = !reading && !thought.forget.is_empty();
+    let asked_to_forget = !reading && !forget.is_empty();
     if let Some(new_chat) = new_chat {
         let new_chat = if asked_to_forget { new_chat.titled(crate::memory::FORGOTTEN_TITLE) } else { new_chat };
         writes.push(later.add(&new_chat, "chat"));

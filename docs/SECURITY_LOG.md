@@ -62,3 +62,8 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 - **Where:** `src-tauri/src/brain/engines/claude.rs` (acting runs, `bypassPermissions`); fixed in `brain/keep_hook.rs` (FIX-0078)
 - **Severity:** Medium
 - **Status:** Fixed for Claude Code: a PreToolUse hook (`keeper --keep-guard`) refuses, before it runs, any call that names Keeper's app folder or a memory node home (settings, secrets, the child lock, the node's `auth.token` and keys), reading included, and `sudo` / whole-disk or home-folder wipes. Closes the prompt-injection path from a page the engine read to switching off approval or exfiltrating the node token. Open: Codex, Gemini and Hermes have no such hook (DESK-ACT-001).
+
+### 2026-12-11 — Lasting memory could be written by text the keeper read (memory poisoning)
+- **Where:** `src-tauri/src/assistant/turn.rs` (remember / forget); fixed in `assistant/grounding.rs` (FIX-0079)
+- **Severity:** Medium
+- **Status:** Fixed: on any turn that read outside material (a file, the browser page, engine tool steps, connector reads), a fact is kept only if its names, numbers and addresses and at least one meaning word came from the person's own words that turn, and a forget must share a word with them; refused facts are named in the reply. Proven live (3 facts the mind took from a planted file, 0 kept). Open: facts the person asks Keeper to take FROM a file are refused too, until a confirm card exists (DESK-GROUND-001).

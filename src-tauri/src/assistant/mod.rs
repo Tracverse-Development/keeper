@@ -14,6 +14,7 @@ pub mod actions;
 pub mod approval;
 pub mod attach;
 mod compose;
+mod grounding;
 mod handoff;
 pub(crate) mod test_drive;
 mod intent;

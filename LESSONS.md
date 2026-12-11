@@ -105,3 +105,8 @@
 - **Context:** three release runs in one day stopped on bench steps outside the change (FIX-0073: graph creation refused, sealed step hanging; FIX-0075: the window send's 10 s limit), each passing when run again.
 - **Lesson:** a release gate runs right after minutes of live tests and model turns; a step timed for an idle machine flakes there. A gate that flakes trains people to rerun until green, which hides a real failure.
 - **Rule added:** every bench request has its own limit sized for a loaded machine, a readiness wait where the app may still be starting, and a failure that names the step; idempotent node calls are retried once (`dkg/client.rs` `call`). A traceback from a harness is a harness bug.
+
+### LES-022 — Memory writes are judged by where the words came from, not by the prompt (2026-12-11)
+- **Context:** the mind's "remember" list was trusted because the prompt asked for "facts the person just told you"; a live run showed a handed file's contents stored as facts about the person when they said "remember what matters in it".
+- **Lesson:** anything persisted as the person's own (facts, preferences, forgets) is grounded in code against the person's own words whenever the turn read outside material; a prompt sentence is a preference, the grounding check is the rule (same shape as LES-015's deterministic copy rules).
+- **Rule added:** `assistant::grounding` is the gate for every new kind of lasting memory write; a new outside source (a connector, a tool) counts toward `read_outside` in `turn.rs`.
