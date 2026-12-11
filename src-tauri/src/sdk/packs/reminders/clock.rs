@@ -207,14 +207,16 @@ mod tests {
         let fired = Arc::new(Mutex::new(Vec::<String>::new()));
         let seen = fired.clone();
         let clock = Scheduler::new(move |r| seen.lock().unwrap().push(r.keeper.clone()));
-        let soon = time::iso(time::now() + Duration::milliseconds(300));
+        // Due times are written in whole seconds, so "now + 300 ms" could round down into the
+        // past and fire before forget_keeper ran (FIX-0084): 2 s ahead stays ahead after rounding.
+        let soon = time::iso(time::now() + Duration::seconds(2));
         for keeper in ["keeper-a", "keeper-b"] {
             clock.schedule(Reminder::new("stretch", &soon, &time::now_iso()).repeating("", keeper));
         }
         assert_eq!(clock.forget_keeper("keeper-a"), 1);
-        // Wait for the other keeper's reminder (a busy test run can be late), then a little more
-        // so a wrongly kept one of keeper-a's would have fired too (DESK-CHECK-FLAKE-001).
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        // Wait for the other keeper's reminder, then a little more so a wrongly kept one of
+        // keeper-a's would have fired too.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
         while fired.lock().unwrap().is_empty() && std::time::Instant::now() < deadline {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
@@ -224,6 +226,15 @@ mod tests {
         assert_eq!(clock.last_fired().map(|r| r.keeper), Some("keeper-b".into()));
         clock.forget_keeper("keeper-b");
         assert!(clock.last_fired().is_none(), "snooze has nothing of a forgotten keeper's to bring back");
+    }
+
+    // FIX-0084: a due time is written in whole seconds, so a moment less than a second ahead
+    // can round down into the past (and fire at once).
+    #[test]
+    fn a_due_time_is_written_in_whole_seconds() {
+        let t = time::parse_iso("2026-12-11T10:00:00.900Z").unwrap();
+        assert_eq!(time::iso(t), "2026-12-11T10:00:00Z");
+        assert!(time::parse_iso(&time::iso(t)).unwrap() < t);
     }
 
     // FIX-0069: a reminder that names a day ("tomorrow at 9 am", "on Friday at 2 pm").

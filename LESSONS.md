@@ -110,3 +110,8 @@
 - **Context:** the mind's "remember" list was trusted because the prompt asked for "facts the person just told you"; a live run showed a handed file's contents stored as facts about the person when they said "remember what matters in it".
 - **Lesson:** anything persisted as the person's own (facts, preferences, forgets) is grounded in code against the person's own words whenever the turn read outside material; a prompt sentence is a preference, the grounding check is the rule (same shape as LES-015's deterministic copy rules).
 - **Rule added:** `assistant::grounding` is the gate for every new kind of lasting memory write; a new outside source (a connector, a tool) counts toward `read_outside` in `turn.rs`.
+
+### LES-023 — A test's "soon" must be further ahead than the precision it is stored in (2026-12-11)
+- **Context:** the forgotten-keeper reminder test scheduled "now + 300 ms", but due times are written in whole seconds, so it sometimes rounded into the past and fired before the step under test ran (FIX-0084). An earlier cycle misread it as a slow machine and lengthened the wait, which could never help.
+- **Lesson:** before calling a timing test "flaky", print the failing values (the check's filter had hidden them) and check the stored precision of every time it builds; a wait cannot fix a time that is already past.
+- **Rule added:** none beyond the guard test (`a_due_time_is_written_in_whole_seconds`); scripts/check.sh already names a failing test, read its left/right before guessing.
