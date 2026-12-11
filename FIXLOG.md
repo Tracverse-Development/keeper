@@ -801,3 +801,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `claude_failure.rs` tests (signed out, usage limit, overloaded with a request id, max turns, a path and stack; no raw text in any; a bare number is not a status code; an answer line is not a failure; a failed result is never read as the answer).
 - **Evidence:** cargo test claude brain 66 passed; scripts/check.sh in the commit. The CLI's exact failure strings were not captured from a live signed-out run (no test account); the matching is by the documented `is_error` flag first, words second.
 
+### FIX-0100 — A reminder "moved" to the time it was already set for never went off (2026-12-11)
+- **Area:** Reminders (`sdk/packs/reminders/actions.rs` `move_to`, `clock.rs`; loop gap G33.2)
+- **Symptom:** "remind me at 3 to stretch", then "move it to 3": Keeper said "Moved", but the reminder never fired.
+- **Root cause:** a reminder's id is made from its words and due time, so the moved copy had the SAME id. The move skipped that id (so the clock would not fire it) and erased its record, then wrote and scheduled the "new" one under the same id: the record came back, but `schedule` saw the id already scheduled and did nothing, and the old task, the only one, was skipped.
+- **Fix:** `clock::already_due_at` (a reminder's time equals the new one) and `move_to` answers "It's already set for then: I'll remind you to …" and changes nothing.
+- **Guard:** `clock.rs` test `clock_a_reminder_moved_to_its_own_time_is_already_set` (same words and time are the same id; a minute later is a real move).
+- **Evidence:** cargo test reminders clock 29 passed; scripts/check.sh in the commit.
+

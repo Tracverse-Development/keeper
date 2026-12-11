@@ -129,6 +129,13 @@ fn held_for(held_until: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Option<std
     held_until.filter(|until| *until > now).map(|until| (until - now).to_std().unwrap_or_default().min(HOLD_CHECK))
 }
 
+/// Is `at` the time `reminder` is already due? A reminder's id is made from its words and its
+/// due time, so a reminder "moved" to its own time is the same reminder: moving it would take it
+/// off the clock and set it again under the same id, which the clock then refuses (G33.2).
+pub fn already_due_at(reminder: &Reminder, at: DateTime<Utc>) -> bool {
+    time::parse_iso(&reminder.due_at) == Some(at)
+}
+
 impl Scheduler {
     pub fn new(on_due: impl Fn(Reminder) + Send + Sync + 'static) -> Scheduler {
         Scheduler { on_due: Arc::new(on_due), scheduled: Arc::new(Mutex::new(HashSet::new())), held_until: Arc::new(Mutex::new(None)), marks: Arc::new(Mutex::new(Marks::default())), last: Arc::new(Mutex::new(None)) }
@@ -211,6 +218,16 @@ impl Scheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // G33.2: moving a reminder to the time it is already due is not a move.
+    #[test]
+    fn clock_a_reminder_moved_to_its_own_time_is_already_set() {
+        let at = time::now() + chrono::Duration::hours(3);
+        let r = Reminder::new("stretch", &time::iso(at), &time::now_iso());
+        assert!(already_due_at(&r, time::parse_iso(&r.due_at).unwrap()));
+        assert_eq!(Reminder::new("stretch", &r.due_at, &time::now_iso()).id, r.id, "the same words at the same time are the same id");
+        assert!(!already_due_at(&r, time::parse_iso(&r.due_at).unwrap() + chrono::Duration::minutes(1)));
+    }
 
     #[test]
     fn clock_a_cancelled_repeating_reminder_does_not_come_round() {
