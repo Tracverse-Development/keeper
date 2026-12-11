@@ -3,6 +3,7 @@
 //! the person's own subscriptions (Claude, ChatGPT/Codex, Google); nothing here holds a key.
 
 pub mod claude;
+mod claude_failure;
 pub mod cli;
 pub mod codex;
 pub mod control;

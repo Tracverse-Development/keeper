@@ -120,7 +120,8 @@ pub fn read_line(line: &str, steps: &mut Vec<AgentStep>, result: &mut Option<Str
             }
             said_now
         }
-        "result" => {
+        // A failed run's result is the CLI's message, never an answer (`claude_failure`, FIX-0099).
+        "result" if super::claude_failure::failure_of(line).is_none() => {
             *result = v["result"].as_str().map(str::to_string);
             None
         }
@@ -145,6 +146,9 @@ pub async fn ask_json(system: &str, question: &str, model: &str) -> Result<serde
         crate::kernel::usage::record(usd);
     }
     let text = envelope["result"].as_str().unwrap_or_default();
+    if envelope["is_error"].as_bool().unwrap_or(false) {
+        return Err(DeskError::Brain(super::claude_failure::words(text)));
+    }
     let (start, end) = (text.find('{'), text.rfind('}'));
     match (start, end) {
         (Some(s), Some(e)) if e > s => serde_json::from_str(&text[s..=e]).map_err(|_| DeskError::Brain("The helper model's answer wasn't readable.".into())),
@@ -181,6 +185,7 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
     let mut steps = Vec::new();
     let mut result = None;
     let mut cost = None;
+    let mut failed = None;
     let mut panels = PanelStream::default();
     let timeout = if ctx.may_act { ACT_TIMEOUT } else { CHAT_TIMEOUT };
     // With the look hook, refused calls are denied and the run goes on; the stream only checks
@@ -221,6 +226,7 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
         if let Some(usd) = cost_of(line) {
             cost = Some(usd);
         }
+        if failed.is_none() { failed = super::claude_failure::failure_of(line); }
         if let Some(step) = read_line(line, &mut steps, &mut result) {
             progress(Progress::Step(&step));
             // Under an approved plan, the first tool call outside it stops Claude here.
@@ -234,7 +240,8 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
     if let Some(verdict) = ctx.guard.as_ref().and_then(|g| g.stopped()) {
         return Ok(super::stopped_by_plan(&verdict, steps));
     }
-    let text = result.ok_or_else(|| DeskError::Brain(if run.success { "Claude Code gave no answer".into() } else { cli::short(&run.stderr, 200) }))?;
+    failed.map_or(Ok(()), |why| Err(DeskError::Brain(why)))?;
+    let text = result.ok_or_else(|| DeskError::Brain(if run.success { "Claude Code gave no answer".into() } else { super::claude_failure::from_stderr(&run.stderr) }))?;
     let mut thought = prompt::read(&text);
     thought.steps = steps;
     thought.cost_usd = cost;
