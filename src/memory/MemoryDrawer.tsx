@@ -79,7 +79,10 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
 
   const forget = async (id: string) => {
     try {
-      setNote(forgetNote(await core.forgetFact(id, keeper || undefined)));
+      const asked = keeper;
+      const note = forgetNote(await core.forgetFact(id, asked));
+      // A forget that finishes after a keeper switch says nothing on the other keeper's screen.
+      if (current.current === asked) setNote(note);
       load();
     } catch (e) {
       setError(sentence(e));
