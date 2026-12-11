@@ -13,7 +13,7 @@ export const GROUPS: readonly { id: GroupId; title: string }[] = [
   { id: 'mac', title: 'This Mac' },
 ];
 
-export type SectionId = 'health' | 'name' | 'soul' | 'role' | 'body' | 'studio' | 'brain' | 'connections' | 'reading' | 'showing' | 'reminders' | 'spending' | 'voice' | 'button' | 'phone' | 'share' | 'backup' | 'child' | 'updates' | 'remove';
+export type SectionId = 'health' | 'name' | 'soul' | 'role' | 'body' | 'studio' | 'brain' | 'connections' | 'reading' | 'showing' | 'reminders' | 'spending' | 'voice' | 'button' | 'phone' | 'share' | 'backup' | 'erase' | 'child' | 'updates' | 'remove';
 
 export const SECTIONS: readonly { id: SectionId; group: GroupId; title: string; words: string }[] = [
   { id: 'health', group: 'health', title: 'Is everything working?', words: 'health check problem error memory node not working fix status' },
@@ -33,6 +33,7 @@ export const SECTIONS: readonly { id: SectionId; group: GroupId; title: string; 
   { id: 'phone', group: 'how', title: 'Your phone', words: 'mobile qr pair link iphone android' },
   { id: 'share', group: 'data', title: 'Share', words: 'pack export import send file keeper soul' },
   { id: 'backup', group: 'data', title: 'Backup', words: 'save restore move new mac export passphrase copy data' },
+  { id: 'erase', group: 'data', title: 'Erase memory', words: 'erase forget wipe clear memory start over fresh privacy facts chats' },
   { id: 'child', group: 'data', title: 'Child profile', words: 'kid children parent passcode safe family lock' },
   { id: 'updates', group: 'mac', title: 'Updates', words: 'version update automatic new release' },
   { id: 'remove', group: 'mac', title: 'Remove', words: 'delete uninstall remove keeper quit node folder' },

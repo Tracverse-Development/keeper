@@ -16,4 +16,5 @@ test('settings: a tab shows its own sections; a search finds a section wherever 
   assert.deepEqual([...shown('health', 'passcode')], ['child']);
   assert.ok(shown('health', 'microphone').has('voice'));
   assert.equal(shown('health', 'zebra').size, 0);
+  assert.deepEqual([...shown('mac', 'wipe')], ['erase'], 'erasing the memory is found by its words');
 });

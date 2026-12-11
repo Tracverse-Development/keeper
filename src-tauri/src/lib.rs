@@ -254,6 +254,7 @@ pub fn run() {
             keepers::loadout_commands::keeper_set_loadout,
             keepers::loadout_commands::keeper_wear_mode,
             keepers::remove::keepers_remove,
+            keepers::erase::keepers_erase_memory,
             keepers::kit_commands::kit_catalog,
             keepers::kit_commands::modes_save,
             keepers::kit_commands::modes_reset,

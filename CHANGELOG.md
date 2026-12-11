@@ -10,6 +10,9 @@ refinements.
 
 ## [Unreleased]
 
+### Added
+- **Erase a keeper's memory and keep the keeper** (Settings, Your data, Erase memory): everything it remembers (facts, chats, reminders, routines) is deleted from your memory node after you confirm, and it starts again with the same name, look and soul. Keeper checks that nothing is left, and says why if it couldn't erase all of it. Its reminders stop at once.
+
 ### Fixed
 - When your memory node is busy for a moment, making a new keeper's memory is tried once more instead of failing (FIX-0073).
 - A keeper you remove no longer reminds you of anything later that session, and two keepers can now hold the same reminder at the same time: both go off (FIX-0074).

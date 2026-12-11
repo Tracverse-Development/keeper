@@ -11,7 +11,7 @@ import type { Chat, ChatFound } from './ipc-chats';
 import type { ConnectorsView } from './ipc-connectors';
 import type { DraftSaved, DraftView } from './ipc-drafts';
 import type { FileListing, FilePreview } from './ipc-files';
-import type { ActionDone, Answer, ControlAccess, PimAccess, PinnedScene, ElevenVoice, EngineId, EngineStatus, FolderAccess, FoundNode, GraphReady, Imported, KeeperChange, KeeperList, KeeperSaved, KitCatalog, Overview, PhoneStatus, QuestionInfo, Scan, Settings, SettingsChange, ShortcutStatus, Soul, Fact, SystemLoad, Turn, TurnResult, UpdateStatus, VoiceEngine } from './ipc-types';
+import type { ActionDone, Answer, ControlAccess, PimAccess, PinnedScene, ElevenVoice, EngineId, EraseReport, EngineStatus, FolderAccess, FoundNode, GraphReady, Imported, KeeperChange, KeeperList, KeeperSaved, KitCatalog, Overview, PhoneStatus, QuestionInfo, Scan, Settings, SettingsChange, ShortcutStatus, Soul, Fact, SystemLoad, Turn, TurnResult, UpdateStatus, VoiceEngine } from './ipc-types';
 import type { FeelingsInfo, FocusSession, HealthCheck, PackTrust, PhotoSaved, SeasonNow, PersonalKind, PersonalPicture, RoleInfo, StudioInfo, SystemLive, Touch, TouchReply } from './ipc-studio';
 import type { ChangeEntry, Spending } from './ipc-usage';
 import type { GiveMode, NewWardrobeItem, Wardrobe } from './ipc-wardrobe';
@@ -99,6 +99,8 @@ export const core = {
   /** Dress a keeper for the mode on screen; true when its outfit changed. */
   wearMode: (keeper: string, mode: string) => invoke<boolean>('keeper_wear_mode', { keeper, mode }),
   removeKeeper: (id: string, erase: boolean) => invoke<KeeperList>('keepers_remove', { id, erase }),
+  /** Erase everything a keeper remembers and keep the keeper; rejects with the reason when it can't. */
+  eraseKeeperMemory: (id: string) => invoke<EraseReport>('keepers_erase_memory', { id }),
   chats: (keeper?: string) => invoke<Chat[]>('chats_list', { keeper }),
   chatTurns: (chat: string, keeper?: string) => invoke<Turn[]>('chat_turns', { keeper, chat }),
   /** Rename and/or pin a chat (left out = unchanged), and search a keeper's conversations. */

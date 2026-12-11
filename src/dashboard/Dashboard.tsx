@@ -387,6 +387,7 @@ export function Dashboard({ initial }: { initial: Settings }) {
           onSaved={setSettings}
           onKeeperChange={changeKeeper}
           onRemoveKeeper={keepers.list && keepers.list.keepers.length > 1 ? (erase: boolean) => keepers.remove(keeper.id, erase).then(() => setSettingsOpen(false)) : undefined}
+          onEraseMemory={() => core.eraseKeeperMemory(keeper.id).then((report) => { assistant.newChat(); stage.reset(); chats.refresh(); events.refreshHealth(); return report; })}
         />
         </Suspense>
       )}

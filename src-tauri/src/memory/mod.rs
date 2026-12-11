@@ -30,6 +30,7 @@ use serde::Serialize;
 
 use crate::dkg::{DkgClient, Layer, Row};
 use crate::kernel::{time, Result};
+pub use erase::EraseReport;
 pub use records::{ActionRecord, Chat, Fact, Record, Reminder, Turn};
 
 /// What one query asked and found, for the window's "what I looked up" trail.

@@ -7,9 +7,10 @@
  */
 import { useEffect, useState } from 'react';
 
-import { core, sentence, type Imported, type KeeperChange, type KeeperProfile, type KitCatalog, type Settings, type SettingsChange } from '../kernel/ipc';
+import { core, sentence, type EraseReport, type Imported, type KeeperChange, type KeeperProfile, type KitCatalog, type Settings, type SettingsChange } from '../kernel/ipc';
 import { ShareSection } from '../keepers/ShareSection';
 import { BackupSection } from './BackupSection';
+import { EraseMemorySection } from './EraseMemorySection';
 import { ChildSection } from './ChildSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { HealthSection } from './HealthSection';
@@ -44,11 +45,13 @@ interface Props {
   /** Present when there is more than one keeper. */
   /** Remove this keeper (`erase`: its memory too); rejects with the reason it was kept. */
   onRemoveKeeper?: (erase: boolean) => Promise<unknown>;
+  /** Erase everything the keeper remembers and keep it. */
+  onEraseMemory?: () => Promise<EraseReport>;
   /** Open with this search already typed ("backup"), so the sheet lands on that section. */
   find?: string;
 }
 
-export function SettingsSheet({ open, settings, keeper, kit, onKitChanged, onOpenStudio, onClose, onSaved, onKeeperChange, onRemoveKeeper, find = '' }: Props) {
+export function SettingsSheet({ open, settings, keeper, kit, onKitChanged, onOpenStudio, onClose, onSaved, onKeeperChange, onRemoveKeeper, onEraseMemory, find = '' }: Props) {
   useEscape(open, onClose);
   const [error, setError] = useState<string | null>(null);
   // The tab on show, and a search that finds a section in any tab.
@@ -180,6 +183,9 @@ export function SettingsSheet({ open, settings, keeper, kit, onKitChanged, onOpe
 
         {see.has('backup') && <p className="eyebrow">Backup</p>}
         {see.has('backup') && <BackupSection onRestored={() => onKitChanged()} />}
+
+        {see.has('erase') && onEraseMemory && <p className="eyebrow">Erase memory</p>}
+        {see.has('erase') && onEraseMemory && <EraseMemorySection key={keeper.id} name={keeper.name} onErase={onEraseMemory} />}
 
         {see.has('child') && <p className="eyebrow">Child profile</p>}
         {see.has('child') && open && <ChildSection onChanged={() => core.settings().then(onSaved).catch(() => undefined)} />}

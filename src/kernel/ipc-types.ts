@@ -51,6 +51,9 @@ export interface KeeperProfile {
   homeOutfit?: WornPart[];
 }
 
+/** What erasing a keeper's whole memory did (`keepers_erase_memory`): records erased, waiting writes dropped, records left (0 when it resolves). */
+export interface EraseReport { erased: number; droppedWaiting: number; left: number }
+
 export interface KeeperList {
   keepers: KeeperProfile[];
   active: string;

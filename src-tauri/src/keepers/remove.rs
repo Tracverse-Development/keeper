@@ -24,7 +24,7 @@ pub async fn keepers_remove(state: State<'_, AppState>, id: String, erase: bool)
         if let Some(other) = settings.keepers.iter().find(|k| k.id != id && shares_memory(k, &keeper)) {
             return Err(DeskError::Invalid(format!("{} keeps its memory in the same place as {}, so I can't erase it alone. Remove it without erasing.", keeper.name, other.name)));
         }
-        erase_memory(&state, &keeper).await?;
+        erase_memory(&state, &keeper, &format!("so I haven't removed {}", keeper.name)).await?;
     }
     // Its reminders scheduled this session leave with it: none goes off later (FIX-0074).
     state.reminders.forget_keeper(&id);
