@@ -761,3 +761,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `scripts/bench/test_load.py` `WaitTest` with a fake clock: a load that stays at 49.1 is refused after waiting 600 s; one that falls inside the wait runs; a quiet computer, or run-anyway, does not wait.
 - **Evidence:** bench unittests 12 passed; `KEEPER_LOAD_WAIT=1 python3 scripts/bench/load.py` exit 0 at load 19.6; full check.sh in the commit.
 
+### FIX-0095 — The README offered downloads and builds that do not exist (2026-12-11)
+- **Area:** Documentation (`README.md`; loop node N12)
+- **Symptom:** the README told people to run a Windows `-setup.exe`/`.msi` or a Linux `.AppImage`/`.deb` (no release carries them: only Mac builds are made), said maintainers' `release.sh` "tags the version and CI builds, signs and publishes every platform" (nothing builds on GitHub; `release-mac.sh` builds on the build Mac), promised signed automatic updates without saying macOS, named only a robot or a puppy, and said nothing of several keepers, forgetting or the Settings health list.
+- **Root cause:** the README was written for a GitHub build that was removed on 2026-11-25 and not revisited.
+- **Fix:** Install says releases carry macOS builds only (Apple silicon and Intel) and Windows and Linux builds are not built yet; the maintainers' line is the real path (`release.sh` gates then tags, `release-mac.sh` builds, signs and publishes, nothing on GitHub); updates are macOS; new lines for several keepers, forgetting (with the older-chat caveat and the owed erase) and the health list; `bash scripts/check.sh` named beside `npm run check`.
+- **Guard:** `scripts/bench/test_release_claims.py` (run by check.sh): a sentence in README.md or `scripts/release.sh` that says CI or GitHub builds, signs or publishes, or offers a `.exe`/`.msi`/`.AppImage`/`.deb`, fails unless it says it is not built yet; the old lines are caught in its own test.
+- **Evidence:** bench unittests 15 passed; full check.sh in the main checkout before it lands.
+
