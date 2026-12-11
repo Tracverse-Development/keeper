@@ -21,12 +21,12 @@ impl Turn {
     }
 }
 
-/// The name a chat gets when the turn it was named after is cleared.
 /// Said when a forgotten fact is older than the link to the chat that taught it: that chat's
 /// words cannot be found without guessing by words, so the person is told how to remove them
 /// (in chat by the reply, and by the Forget button and memory screen: DESK-ERASE-003).
 pub const OLDER_CHATS: &str = "An older chat from before I kept track of where I learned things may still mention it; you can delete that chat from your chats list.";
 
+/// The name a chat gets when the turn it was named after is cleared.
 pub const FORGOTTEN_TITLE: &str = "A chat with something forgotten";
 
 impl Fact {

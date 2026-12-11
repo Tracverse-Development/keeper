@@ -58,10 +58,15 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
   useEffect(() => {
     setData(null);
     setError(null);
+    setNote(null);
   }, [keeper]);
   useEffect(() => {
     if (open) load();
   }, [open, refreshKey, keeper]);
+  // A note is about the forget just made: it doesn't outlive the drawer being closed.
+  useEffect(() => {
+    if (!open) setNote(null);
+  }, [open]);
 
   const cancelReminder = async (id: string) => {
     try {
@@ -74,7 +79,7 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
 
   const forget = async (id: string) => {
     try {
-      setNote(forgetNote(await core.forgetFact(id)));
+      setNote(forgetNote(await core.forgetFact(id, keeper || undefined)));
       load();
     } catch (e) {
       setError(sentence(e));
