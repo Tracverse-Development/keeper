@@ -8,6 +8,11 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Security
+- **Codex and Gemini can no longer read Keeper's own files.** When they only talk (they don't act since 0.32), your Mac's sandbox now keeps them out of Keeper's settings, keys and memory node, the same places Claude Code is kept out of. Gemini needs that sandbox to talk at all, so off a Mac it asks you to choose another brain (FIX-0081).
+
 ## [0.32.0] - 2026-12-11
 
 ### Security

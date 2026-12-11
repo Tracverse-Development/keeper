@@ -133,3 +133,7 @@ pub async fn unread_mail(_: usize) -> Result<(usize, Vec<super::Unread>)> {
 pub async fn new_note(_: &str, _: &str) -> Result<()> {
     not_yet("Making a note")
 }
+
+pub fn sandbox_runner() -> Option<std::path::PathBuf> {
+    None
+}

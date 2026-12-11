@@ -52,6 +52,12 @@ pub enum MusicDo {
     Previous,
 }
 
+/// The OS program that runs another inside a sandbox profile (`sandbox-exec -p <profile> <program>`:
+/// `brain::engines::fence`), or None where there is none.
+pub fn sandbox_runner() -> Option<PathBuf> {
+    os::sandbox_runner()
+}
+
 /// Play, pause, skip or go back in the person's music app (Apple Music on a Mac).
 pub async fn music(what: MusicDo) -> Result<()> {
     os::music(what).await

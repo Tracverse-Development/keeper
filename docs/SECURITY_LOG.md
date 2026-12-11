@@ -72,3 +72,8 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 - **Where:** `src-tauri/src/brain/engines/` (codex `danger-full-access`, gemini `--yolo`, hermes), `assistant/turn.rs`; fixed by FIX-0080
 - **Severity:** Medium
 - **Status:** Fixed: only an engine whose every command Keeper judges before it runs may act (today Claude Code); Codex, Gemini and Hermes are talking-only, enforced where the turn is built and again where every engine is called. Re-enabling one needs its before-each-command check proven live (Codex has PreToolUse hooks; needs a signed-in test run). Same day: Hermes's `-z` one-shot mode loaded its own terminal, file and computer-use tools with approvals bypassed even on talking turns; those now pass `--toolsets todo`. Open: Codex and Gemini talking turns can still READ any file (DESK-READ-ENGINES-001).
+
+### 2026-12-11 — Talking engines could read Keeper's own secrets
+- **Where:** Keeper, `brain/engines/codex.rs` and `gemini.rs` talking turns (DESK-READ-ENGINES-001).
+- **Severity:** Medium (a prompt-injected chat turn could read the node token and settings and repeat them back).
+- **Status:** Fixed (FIX-0081): the OS sandbox fences Codex and Gemini off Keeper's places; Gemini refused where no sandbox exists. End-to-end model run still owed (no signed-in Codex, no Gemini here).

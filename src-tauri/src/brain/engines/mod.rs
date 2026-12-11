@@ -6,6 +6,7 @@ pub mod claude;
 pub mod cli;
 pub mod codex;
 pub mod control;
+pub mod fence;
 pub mod gemini;
 pub mod hermes;
 pub mod ollama;

@@ -1,18 +1,25 @@
 //! OpenAI Codex (`codex exec --json`), using the person's own ChatGPT sign-in or key, the way
-//! Foreman drives it. Read-only sandbox for chat; full access only when the person lets it act.
+//! Foreman drives it. Read-only sandbox for chat, fenced off Keeper's own places (`fence`); full
+//! access only when the person lets it act.
 //! Each command it runs is recorded on the DKG.
 
 use serde_json::Value;
 
 use super::cli::{self, ACT_TIMEOUT, CHAT_TIMEOUT};
+use super::fence::Fence;
 use crate::brain::context::{AgentStep, Context, Progress, Thought};
 use crate::brain::prompt;
 use crate::kernel::{DeskError, Result};
 
-pub fn args(ctx: &Context, model: &str) -> Vec<String> {
+/// The `codex exec` arguments; a talking turn (`!ctx.may_act`) also carries `fence`'s permissions
+/// profile, so the commands Codex runs to look around cannot read Keeper's own places.
+pub fn args(ctx: &Context, model: &str, fence: &Fence) -> Vec<String> {
     let sandbox = if ctx.may_act { "danger-full-access" } else { "read-only" };
     let prompt_text = prompt::system(ctx);
     let mut a: Vec<String> = ["exec", "--json", "--skip-git-repo-check", "-s", sandbox].iter().map(|s| s.to_string()).collect();
+    if !ctx.may_act {
+        a.extend(fence.codex_args());
+    }
     if !model.is_empty() {
         a.extend(["-m".to_string(), model.to_string()]);
     }
@@ -50,7 +57,8 @@ pub async fn think(ctx: &Context, model: &str, progress: &(dyn Fn(Progress) + Sy
     let program = cli::program("codex").ok_or_else(|| DeskError::Brain("Codex is not installed".into()))?;
     let (mut steps, mut message, mut error) = (Vec::new(), None, None);
     let timeout = if ctx.may_act { ACT_TIMEOUT } else { CHAT_TIMEOUT };
-    cli::run(&program, &args(ctx, model), &cli::workdir(ctx.may_act), timeout, |line| {
+    let cwd = cli::workdir(ctx.may_act);
+    cli::run(&program, &args(ctx, model, &Fence::here(&cwd)), &cwd, timeout, |line| {
         if let Some(step) = read_line(line, &mut steps, &mut message, &mut error) {
             progress(Progress::Step(&step));
             // Codex reports a command once it has run, so the guard stops the NEXT step.
@@ -83,5 +91,19 @@ mod tests {
         assert_eq!(s[0].detail, "ls -la");
         assert_eq!(m.as_deref(), Some("{\"reply\":\"ok\"}"));
         assert_eq!(e.as_deref(), Some("401 Unauthorized"));
+    }
+
+    // DESK-READ-ENGINES-001: a talking turn runs under the fence's permissions profile, after the
+    // read-only sandbox; a turn allowed to act is not fenced (FIX-0080 allows none for Codex yet).
+    #[test]
+    fn a_talking_turn_is_fenced_off_keepers_own_places() {
+        let ctx = |may_act: bool| Context { said: "hi".into(), assistant_name: "K".into(), identity: String::new(), facts: vec![], recent: vec![], elsewhere: vec![], now_local: String::new(), may_act, visual: false, guard: None, can_act: may_act, job: String::new(), feelings: None, style: String::new(), attached: None, page: None };
+        let fence = Fence::around(&[std::path::PathBuf::from("/nowhere/Keeper")], std::path::Path::new("/nowhere/Keeper/workspace"));
+        let talk = args(&ctx(false), "", &fence);
+        assert_eq!(talk[..5], ["exec", "--json", "--skip-git-repo-check", "-s", "read-only"]);
+        assert_eq!(talk[5..9], fence.codex_args()[..]);
+        assert!(talk[6].contains(r#""/nowhere/Keeper"="none""#));
+        let act = args(&ctx(true), "", &fence);
+        assert!(!act.iter().any(|a| a.contains("permissions.")));
     }
 }

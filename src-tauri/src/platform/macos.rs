@@ -197,3 +197,8 @@ pub fn signal_group(leader: u32, signal: super::GroupSignal) -> Result<()> {
     };
     run(Command::new("/bin/kill").args(["-s", name, "--"]).arg(format!("-{leader}")), "signal the keeper's work")
 }
+
+/// macOS's sandbox runner (ships with every Mac).
+pub fn sandbox_runner() -> Option<std::path::PathBuf> {
+    Some(std::path::PathBuf::from("/usr/bin/sandbox-exec")).filter(|p| p.exists())
+}
