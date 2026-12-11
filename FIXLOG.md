@@ -745,3 +745,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `a_missing_file_is_a_first_run_and_nothing_is_set_aside`, `a_damaged_file_is_kept_aside_with_every_byte` (garbage, empty, wrong type: moved whole, defaults returned), `unknown_and_missing_fields_still_load`, `a_private_file_is_owner_only_from_the_start`, `settings_kept_aside_are_told`; each file test in its own folder, no `KEEPER_HOME`.
 - **Evidence:** `cargo test --lib -- health kernel::settings` 16 passed; full `scripts/check.sh` in the commit.
 
+### FIX-0093 — The release script sent the person releasing to a GitHub build that no longer exists (2026-12-11)
+- **Area:** Release and deployment (`scripts/release.sh`, `docs/RELEASING.md`, `.github/workflows/check.yml`, `ARCHITECTURE.md`; loop node N10)
+- **Symptom:** after tagging, `scripts/release.sh` printed "Building: …/actions/workflows/release.yml" and its header said CI builds macOS, Windows and Linux; `release.yml` was deleted in d993ebb (builds are in-house since 2026-11-25), so a release could look stuck waiting for a build that would never start, and the next step (`scripts/release-mac.sh`) went unsaid. `docs/RELEASING.md` still said to tag by hand, that CI signs the updater bundles, and not when the proof and smoke refuse a busy computer.
+- **Root cause:** the workflow was removed without a check on the files that name it.
+- **Fix:** wording only, no behaviour changed: `release.sh` names the gates it runs and ends "Next, on the build Mac with vX.Y.Z checked out: bash scripts/release-mac.sh (nothing builds on GitHub)"; RELEASING.md step 2 is `bash scripts/release.sh`, step 1 names the real-mind smoke, the load refusal and the proof's scratch home (FIX-0090), the signing section says the build Mac signs, Windows and Linux files are marked as to come; `check.yml` and ARCHITECTURE.md no longer name `release.yml`.
+- **Guard:** `scripts/bench/test_references.py` (run by check.sh) fails when `scripts/`, `docs/` (plans and proposals aside), `.github/`, ARCHITECTURE.md or README.md name a workflow or a `scripts/…sh|py` that is not on disk; putting the old line back turned it red, naming `scripts/release.sh` and `.github/workflows/release.yml`.
+- **Evidence:** bench unittests 8 passed; `bash -n scripts/release.sh` ok; full check.sh in the commit.
+

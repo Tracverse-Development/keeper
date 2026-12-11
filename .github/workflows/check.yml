@@ -1,6 +1,7 @@
 # The checks on every push and pull request: typecheck, the TypeScript tests (structure guards
 # included) and the Rust tests, on Linux: macOS is never built or checked on GitHub's runners
-# (founder 2026-11-25: in-house); the Mac checks run on our own Macs. Release builds: release.yml.
+# (founder 2026-11-25: in-house); the Mac checks run on our own Macs. Releases are built on our
+# own build Mac (scripts/release.sh, then scripts/release-mac.sh; docs/RELEASING.md).
 name: check
 
 on:

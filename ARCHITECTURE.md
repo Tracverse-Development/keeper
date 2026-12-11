@@ -77,7 +77,7 @@ Dependency rule: modules use `kernel` freely. `memory → dkg`; `brain → memor
 
 | Files | Own | Entry |
 |---|---|---|
-| Packaging | `src-tauri/tauri.conf.json` (platform-neutral) + `tauri.{macos,windows,linux}.conf.json` (bundle targets; the macOS sidecar), `.github/workflows/release.yml` (tag → draft release → macOS arm64 + Intel, Windows, Linux → merged `latest.json` → publish), `.github/workflows/check.yml` (typecheck, TS tests, Rust tests), `scripts/release.sh` (checks and pushes the tag; `LOCAL=1` builds on this Mac), `scripts/build-voice-helper.sh [triple]`. | `docs/RELEASING.md` |
+| Packaging | `src-tauri/tauri.conf.json` (platform-neutral) + `tauri.{macos,windows,linux}.conf.json` (bundle targets; the macOS sidecar), `.github/workflows/check.yml` (typecheck, TS tests, Rust tests on Linux; nothing is built on GitHub), `scripts/release.sh` (the gates, then tags and pushes; `LOCAL=1` builds on this Mac), `scripts/release-mac.sh` (on the build Mac: both Macs built, signed, merged `latest.json`, publish), `scripts/build-voice-helper.sh [triple]`. | `docs/RELEASING.md` |
 
 ## Guards
 

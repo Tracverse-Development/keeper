@@ -4,12 +4,15 @@
 #
 #   bash scripts/release.sh
 #     The default: checks the working tree is clean and committed, that tauri.conf.json, package.json
-#     and Cargo.toml carry the same version, then tags vX.Y.Z and pushes the tag. CI
-#     (.github/workflows/release.yml) builds macOS, Windows and Linux and publishes the release.
-#     Bumps nothing: raise the version in all three files and commit first.
+#     and Cargo.toml carry the same version and the commit is on origin/main; runs the gates (the
+#     changelog entry, scripts/proof.sh, scripts/bench/smoke.sh and its real-mind run); then tags
+#     vX.Y.Z and pushes the tag. Nothing builds on GitHub: scripts/release-mac.sh, run next on the
+#     build Mac, builds both Macs, signs and publishes. Bumps nothing: raise the version in all three
+#     files and commit first.
 #
 #   LOCAL=1 bash scripts/release.sh "What changed, in one line"
-#     The old path: builds and publishes from this Mac only (darwin-<arch> in latest.json).
+#     The old path: builds and publishes from this Mac only, without the gates (only this Mac's
+#     darwin-<arch> in latest.json, so the other Mac's copies stop finding updates).
 #     Needs the updater key at ~/.tauri/umoja-desk-updater.key (backup: umoja-ark /secure).
 #     SKIP_BUILD=1 publishes the build already in src-tauri/target.
 #
@@ -52,7 +55,7 @@ if [ "${LOCAL:-}" != "1" ]; then
   echo "Tagging Keeper $version at $(git rev-parse --short HEAD) and pushing $tag (scripts/release-mac.sh builds and publishes it)"
   git tag -a "$tag" -m "Keeper $tag"
   git push origin "$tag"
-  echo "Building: https://github.com/$repo/actions/workflows/release.yml"
+  echo "Next, on the build Mac with $tag checked out: bash scripts/release-mac.sh (nothing builds on GitHub)"
   exit 0
 fi
 

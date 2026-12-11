@@ -15,9 +15,13 @@ droplets); GitHub CI runs only the basic Linux checks on push (`.github/workflow
    Before tagging, `scripts/release.sh` runs `scripts/proof.sh`: every memory test for real against this Mac's memory node, in a
    sub-graph (the shape real memory has), on scratch graphs. A failure, or no node, stops the release (FIX-0026: 0.10.0 shipped
    unable to read a keeper's level because no test ran in that shape). It then runs `scripts/bench/smoke.sh`: a test copy of the
-   real app (its own folder and memory) is sent real messages through its test link and every reply is checked.
-2. Tag it: `git tag -a vX.Y.Z -m "Keeper vX.Y.Z" && git push origin vX.Y.Z` (`scripts/release.sh`
-   checks the versions agree and the commit is on `origin/main` first).
+   real app (its own folder and memory) is sent real messages through its test link and every reply is checked,
+   then the same through a real mind (the build Mac's Claude Code sign-in, made-up messages only; `KEEPER_NO_MODEL=1`
+   skips it on purpose). The proof and the smoke refuse to start on a busy computer (`scripts/bench/load.py`: a 1-minute
+   load average over twice the cores; `KEEPER_ALLOW_LOAD=1` runs anyway, and its timeouts then read like a broken
+   Keeper), and the proof's tests keep their small files in a scratch home, never this Mac's real Keeper folder (FIX-0090).
+2. Run `bash scripts/release.sh`: it checks the three versions agree, the tree is clean, the tag is new and the commit is on
+   `origin/main`, runs the gates of step 1, then tags `vX.Y.Z` and pushes the tag. It builds nothing.
 3. On the build Mac, with the tag checked out: `bash scripts/release-mac.sh`. It builds Apple silicon and
    Intel (voice helper included), signs the updater archives with `~/.tauri/umoja-desk-updater.key`,
    creates the draft release if needed, uploads the `.dmg`, `.app.tar.gz` and `.sig` files, merges both
@@ -34,20 +38,22 @@ Linux and Windows: built in-house on a VM or droplet (Windows cross-built from L
 cargo-xwin) once that build host exists; until then a release carries the Mac builds, and Linux and
 Windows copies stay on their last version (founder decision pending, docs/plans/ten-rounds.md).
 
-What each platform gets: macOS `Keeper_X.Y.Z_<arch>.dmg` (+ the `.app.tar.gz` updater archive), Windows
-`Keeper_X.Y.Z_x64-setup.exe` (NSIS, also the updater bundle) and `Keeper_X.Y.Z_x64_en-US.msi`, Linux
-`Keeper_X.Y.Z_amd64.AppImage` (also the updater bundle) and `.deb`.
+What each platform gets: macOS `Keeper_X.Y.Z_<arch>.dmg` (+ the `.app.tar.gz` updater archive). Once the in-house
+Windows and Linux build exists, Windows will get `Keeper_X.Y.Z_x64-setup.exe` (NSIS, also the updater bundle) and
+`Keeper_X.Y.Z_x64_en-US.msi`, and Linux `Keeper_X.Y.Z_amd64.AppImage` (also the updater bundle) and `.deb`.
 
 ### From this Mac only (the old path)
 
 `LOCAL=1 bash scripts/release.sh "What changed"` builds the macOS bundle here and publishes a release
 whose `latest.json` lists only this Mac's architecture. `SKIP_BUILD=1` publishes the build already in
-`src-tauri/target`. Use it only when CI is unavailable: it replaces the feed with a macOS-only one.
+`src-tauri/target`. It skips the gates and replaces the feed with one naming only this Mac's architecture, so
+the other Mac's copies stop finding updates: use `release-mac.sh` instead.
 
-## One-time setup: the signing secrets
+## The signing key
 
-CI signs the updater bundles with the same key as the local path. Set it once (run by a maintainer,
-signed in to `gh` as Tracverse-Development):
+`scripts/release-mac.sh` signs the updater archives on the build Mac. Nothing signs on GitHub today; these
+repository secrets were set for a GitHub build that has since been removed, and stay only so one can return
+(run by a maintainer, signed in to `gh` as Tracverse-Development):
 
 ```bash
 export GH_TOKEN="$(gh auth token -u Tracverse-Development)"
