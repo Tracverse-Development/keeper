@@ -8,7 +8,7 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.32.0] - 2026-12-11
 
 ### Security
 - **Only Claude Code acts on your computer for now.** Keeper checks every command Claude Code runs before it runs; it can't yet do that for Codex, Gemini or Hermes, so those three keep talking and answering but no longer run commands or change files, even with "Let my assistant act on this computer" on. They'll act again once their checks are in place (FIX-0080).
