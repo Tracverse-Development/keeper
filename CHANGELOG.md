@@ -17,6 +17,9 @@ refinements.
   Nothing changes until you press Approve, and then only that exact change is made: Keeper's own
   safety check refuses any other call before it reaches Google. Answering invitations works the
   same way. Saying no is recorded and nothing happens.
+- The card names an event you're moving, deleting or answering by its title and time as your
+  calendar gave them, never in the keeper's own words; if the keeper never read that event, it
+  suggests no change and says so (FIX-0070).
 
 ## [0.23.0] - 2026-12-10
 

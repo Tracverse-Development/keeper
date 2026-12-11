@@ -38,7 +38,7 @@ fn only_a_writing_tool_of_a_switched_on_connector_is_read_as_a_change() {
 }
 
 fn change(tool: &'static str, arguments: serde_json::Value) -> Change {
-    Change { service: "Google Calendar", tool, arguments, about: "Team lunch, Fri 12:00".into() }
+    Change { service: "Google Calendar", tool, arguments, about: "Team lunch, Fri 12:00".into(), seen: None }
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn the_card_is_written_from_the_arguments_and_leaves_nothing_out() {
     assert!(!steps.iter().any(|s| s.action == "Email"), "a new event's guests are covered by Invite");
 
     let delete = change("delete_event", json!({"eventId": "abc"})).steps();
-    assert_eq!((delete[0].action.as_str(), delete[0].target.as_str()), ("Delete event", "Team lunch, Fri 12:00"));
+    assert_eq!((delete[0].action.as_str(), delete[0].target.as_str()), ("Delete event", "an event"), "never the keeper's own words as the name");
     assert!(delete.iter().any(|s| s.action == "Email"), "Google emails the guests unless told not to");
     let quiet = change("delete_event", json!({"eventId": "abc", "notificationLevel": "NONE"})).steps();
     assert!(!quiet.iter().any(|s| s.action == "Email" || s.action == "Also set"));
@@ -101,4 +101,38 @@ fn a_talking_turn_is_told_how_to_propose_a_change_and_still_cannot_make_one() {
         known.clear();
     }
     remember(&[]);
+}
+
+const LISTED: &str = r#"Found 2 events: {"events":[{"id":"abc","summary":"Board meeting","start":{"dateTime":"2026-12-18T10:00:00-05:00"}},{"id":"xyz","summary":"Team lunch","start":{"date":"2026-12-19"}}]}"#;
+
+// DESK-CHANGE-NAME-001: the card names an existing event as the calendar gave it.
+#[test]
+fn a_change_to_an_event_names_it_as_the_calendar_gave_it_or_is_refused() {
+    let mut new_event = change("create_event", json!({"summary": "Dentist", "startTime": "2026-12-15T15:00:00", "endTime": "2026-12-15T16:00:00"}));
+    assert!(new_event.confirm(&[]).is_ok(), "a new event names no id and needs no reading");
+
+    // The keeper says "Team lunch" but the id is the board meeting's: the card says Board meeting.
+    let mut delete = change("delete_event", json!({"eventId": "abc", "notificationLevel": "NONE"}));
+    delete.confirm(&[LISTED.to_string()]).unwrap();
+    let steps = delete.steps();
+    assert_eq!(steps[0].target, "Board meeting");
+    assert!(steps[0].detail.as_deref().unwrap().starts_with("now 2026-12-18T10:00:00-05:00"), "{:?}", steps[0].detail);
+    assert!(!format!("{steps:?}").contains("Team lunch"));
+
+    let mut rename = change("update_event", json!({"eventId": "xyz", "summary": "Team dinner"}));
+    rename.confirm(&[LISTED.to_string()]).unwrap();
+    assert_eq!(rename.steps()[0].target, "Team lunch, renamed Team dinner");
+    assert!(rename.steps()[0].detail.as_deref().unwrap().contains("now 2026-12-19"));
+
+    // An id the turn never read: no card.
+    let mut invented = change("delete_event", json!({"eventId": "zzz"}));
+    assert_eq!(invented.confirm(&[LISTED.to_string()]), Err(super::super::change::NOT_READ));
+    let mut no_id = change("respond_to_event", json!({"responseStatus": "accepted"}));
+    assert!(no_id.confirm(&[LISTED.to_string()]).is_err(), "a change to an event must name one");
+
+    // The id is there but not as readable JSON: the card says its title couldn't be read.
+    let mut plain = change("respond_to_event", json!({"eventId": "abc", "responseStatus": "declined"}));
+    plain.confirm(&["Board meeting (abc) Thursday 10 AM".to_string()]).unwrap();
+    let target = &plain.steps()[0].target;
+    assert!(target.contains("abc") && target.contains("couldn't be read") && target.contains("Team lunch, Fri 12:00"), "{target}");
 }

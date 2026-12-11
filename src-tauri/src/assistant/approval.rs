@@ -176,7 +176,12 @@ pub(super) fn offer_change(state: &AppState, keeper: &KeeperProfile, ctx: &Conte
     if keeper.brain != "claude" || ctx.may_act {
         return answer;
     }
-    let Some(change) = crate::connectors::change::read(&answer.thought.change, &ctx.job) else { return answer };
+    let Some(mut change) = crate::connectors::change::read(&answer.thought.change, &ctx.job) else { return answer };
+    // A change to an existing event is shown only when the turn really read that event.
+    if let Err(why) = change.confirm(&answer.thought.read) {
+        answer.thought.reply = why.to_string();
+        return answer;
+    }
     let steps = change.steps();
     let title = format!("Change your {}", change.service);
     if answer.thought.reply.trim().is_empty() {

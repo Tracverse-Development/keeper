@@ -109,6 +109,10 @@ pub struct Thought {
     /// the engine; read and shown for approval by the core, never made by the turn itself.
     #[serde(default)]
     pub change: serde_json::Value,
+    /// What the turn's connector reading calls returned (Claude Code engine only, capped):
+    /// the proof of which event a proposed change names (`connectors::change::Change::confirm`).
+    #[serde(skip)]
+    pub read: Vec<String>,
     /// Panels only the core may show (a plan to approve, your facts); never from the model.
     #[serde(skip)]
     pub core_panels: Vec<crate::stage::Panel>,

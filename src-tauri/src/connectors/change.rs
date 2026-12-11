@@ -40,13 +40,51 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 const BUILT_IN: &str = "Bash Edit Write MultiEdit NotebookEdit WebFetch WebSearch Task";
 
 /// One approved-or-not change: which service, which of its writing tools, and the exact
-/// arguments. `about` is the engine's own words for the event (shown as such, never trusted).
+/// arguments. `about` is the engine's own words for the event (never shown as the event's name
+/// once `confirm` found the event); `seen` is the event as the turn really read it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
     pub service: &'static str,
     pub tool: &'static str,
     pub arguments: Value,
     pub about: String,
+    pub seen: Option<Seen>,
+}
+
+/// The event a change names, as the turn's own reading calls returned it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Seen {
+    /// Its title, when the result was readable (None: the id was there, its title was not).
+    pub title: Option<String>,
+    pub when: Option<String>,
+}
+
+/// What a change that names an event is refused with when the turn never read that event.
+pub const NOT_READ: &str = "I couldn't find that event in what I read from your calendar, so I haven't suggested changing it. Ask me again and I'll look it up first.";
+
+/// The object in `v` (at any depth) whose `id` or `eventId` is `id`.
+fn find_event<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(map) => {
+            if ["id", "eventId"].iter().any(|k| map.get(*k).and_then(Value::as_str) == Some(id)) {
+                return Some(v);
+            }
+            map.values().find_map(|x| find_event(x, id))
+        }
+        Value::Array(items) => items.iter().find_map(|x| find_event(x, id)),
+        _ => None,
+    }
+}
+
+/// A result's JSON: the whole text, or its outermost {…} or […] when it has words around it.
+fn json_in(text: &str) -> Option<Value> {
+    if let Ok(v) = serde_json::from_str(text) {
+        return Some(v);
+    }
+    [('{', '}'), ('[', ']')].iter().find_map(|(open, close)| {
+        let (start, end) = (text.find(*open)?, text.rfind(*close)?);
+        (start < end).then(|| serde_json::from_str(&text[start..=end]).ok()).flatten()
+    })
 }
 
 /// The change an engine proposes in `mode`, or None: no change, a tool that is not a writing
@@ -65,7 +103,7 @@ pub fn read(raw: &Value, mode: &str) -> Option<Change> {
         c.writes.iter().find(|w| **w == bare).map(|w| (*c, *w))
     })?;
     let about = raw["about"].as_str().map(|s| clip(s, 120)).unwrap_or_default();
-    Some(Change { service: connector.service, tool, arguments, about })
+    Some(Change { service: connector.service, tool, arguments, about, seen: None })
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -80,6 +118,27 @@ fn clip(s: &str, n: usize) -> String {
 const NAMED: [&str; 13] = ["summary", "startTime", "endTime", "location", "eventId", "responseStatus", "attendees", "addedAttendees", "attendeeEmails", "addedAttendeeEmails", "removedAttendeeEmails", "notificationLevel", "calendarId"];
 
 impl Change {
+    /// For a change to an existing event (it names an `eventId`): find that event in what the
+    /// turn's reading calls returned, and keep its real title and start for the card. Err when
+    /// the id was never read (the keeper invented or misremembered it): no card is shown then.
+    /// A new event names no id and needs nothing.
+    pub fn confirm(&mut self, read: &[String]) -> Result<(), &'static str> {
+        let Some(id) = self.arguments["eventId"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string) else {
+            return if self.tool == "create_event" { Ok(()) } else { Err(NOT_READ) };
+        };
+        let text_has_it = read.iter().any(|r| r.contains(&id));
+        if !text_has_it {
+            return Err(NOT_READ);
+        }
+        let event = read.iter().filter(|r| r.contains(&id)).filter_map(|r| json_in(r)).find_map(|v| find_event(&v, &id).cloned());
+        let words = |e: &Value, keys: &[&str]| keys.iter().find_map(|k| e.pointer(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(|s| clip(s, 120)));
+        self.seen = Some(match event {
+            Some(e) => Seen { title: words(&e, &["/summary", "/title"]), when: words(&e, &["/start/dateTime", "/start/date", "/startTime", "/start"]) },
+            None => Seen::default(),
+        });
+        Ok(())
+    }
+
     /// The tool's name as Claude Code knows it (`mcp__claude_ai_Google_Calendar__create_event`).
     pub fn full_tool(&self) -> String {
         format!("{}__{}", tool_prefix(self.service), self.tool)
@@ -111,9 +170,20 @@ impl Change {
             "respond_to_event" => "Answer invitation",
             _ => "Change",
         };
-        let name = self.text("summary").or_else(|| (!self.about.is_empty()).then(|| self.about.clone())).unwrap_or_else(|| "an event".into());
         let calendar = self.text("calendarId").map(|c| format!("calendar {c}")).unwrap_or_else(|| "your main calendar".into());
         let mut detail = vec![format!("in {} ({calendar})", self.service)];
+        // An existing event is named as the calendar gave it, never as the keeper described it.
+        let name = match &self.seen {
+            Some(Seen { title: Some(title), when }) => {
+                detail.insert(0, format!("now {}", when.clone().unwrap_or_else(|| "at a time I couldn't read".into())));
+                match self.tool {
+                    "update_event" => self.text("summary").map(|new| format!("{title}, renamed {new}")).unwrap_or_else(|| title.clone()),
+                    _ => title.clone(),
+                }
+            }
+            Some(Seen { title: None, .. }) => format!("the event {} (its title couldn't be read; I took it for \"{}\")", self.text("eventId").unwrap_or_default(), self.about),
+            None => self.text("summary").unwrap_or_else(|| "an event".into()),
+        };
         match (self.text("startTime"), self.text("endTime")) {
             (Some(start), Some(end)) => detail.push(format!("{start} to {end}")),
             (Some(start), None) => detail.push(format!("starts {start}")),
@@ -249,7 +319,7 @@ mod tests {
 
     #[test]
     fn the_one_call_allows_only_its_tool_and_is_guarded() {
-        let c = Change { service: "Google Calendar", tool: "delete_event", arguments: json!({"eventId": "e1"}), about: String::new() };
+        let c = Change { service: "Google Calendar", tool: "delete_event", arguments: json!({"eventId": "e1"}), about: String::new(), seen: None };
         let args = c.args("'/Applications/Keeper.app/Contents/MacOS/keeper' --change-guard", "");
         let after = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone()).unwrap();
         assert_eq!(after("--allowedTools"), "mcp__claude_ai_Google_Calendar__delete_event");

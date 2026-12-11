@@ -182,6 +182,7 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
     // that each refused call really was denied (the backstop).
     let hooked = look_settings(ctx).is_some();
     let mut refused = std::collections::HashSet::new();
+    let mut read = ConnectorReads::default();
     let run = cli::drive(child, Some(message_line(ctx)), timeout, |line| {
         if let Some(text) = text_delta(line) {
             for p in panels.push(&text) {
@@ -209,6 +210,9 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
                 }
             }
         }
+        if !ctx.may_act {
+            read.take(line);
+        }
         if let Some(usd) = cost_of(line) {
             cost = Some(usd);
         }
@@ -229,12 +233,59 @@ async fn run_once(ctx: &Context, child: tokio::process::Child, progress: &(dyn F
     let mut thought = prompt::read(&text);
     thought.steps = steps;
     thought.cost_usd = cost;
+    thought.read = read.results;
     Ok(thought)
+}
+
+/// The results of a talking turn's connector calls (`mcp__claude_ai_…`), kept so a proposed
+/// change can be checked against what was really read. At most `READ_LIMIT` characters in all.
+#[derive(Default)]
+struct ConnectorReads {
+    calls: std::collections::HashSet<String>,
+    results: Vec<String>,
+    kept: usize,
+}
+
+const READ_LIMIT: usize = 256 * 1024;
+
+impl ConnectorReads {
+    fn take(&mut self, line: &str) {
+        if !line.contains("mcp__claude_ai_") && !line.contains("tool_result") {
+            return;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else { return };
+        for item in v["message"]["content"].as_array().into_iter().flatten() {
+            if item["type"] == "tool_use" && item["name"].as_str().is_some_and(|n| n.starts_with("mcp__claude_ai_")) {
+                self.calls.insert(item["id"].as_str().unwrap_or("").to_string());
+            }
+            if item["type"] == "tool_result" && !item["is_error"].as_bool().unwrap_or(false) && self.calls.contains(item["tool_use_id"].as_str().unwrap_or("")) {
+                let text = match &item["content"] {
+                    Value::String(s) => s.clone(),
+                    Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
+                    other => other.to_string(),
+                };
+                if self.kept + text.len() <= READ_LIMIT {
+                    self.kept += text.len();
+                    self.results.push(text);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_talking_turn_keeps_what_its_connector_calls_returned() {
+        let mut read = ConnectorReads::default();
+        read.take(r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"mcp__claude_ai_Google_Calendar__list_events","input":{}},{"type":"tool_use","id":"b1","name":"Bash","input":{}}]}}"#);
+        read.take(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":[{"type":"text","text":"{\"events\":[]}"}]}]}}"#);
+        read.take(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"not a connector"}]}}"#);
+        read.take(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","is_error":true,"content":"refused"}]}}"#);
+        assert_eq!(read.results, vec!["{\"events\":[]}".to_string()]);
+    }
 
     #[test]
     fn reads_tool_calls_and_the_result() {
