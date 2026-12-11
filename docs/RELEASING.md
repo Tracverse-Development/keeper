@@ -18,7 +18,7 @@ droplets); GitHub CI runs only the basic Linux checks on push (`.github/workflow
    real app (its own folder and memory) is sent real messages through its test link and every reply is checked,
    then the same through a real mind (the build Mac's Claude Code sign-in, made-up messages only; `KEEPER_NO_MODEL=1`
    skips it on purpose). The proof and the smoke refuse to start on a busy computer (`scripts/bench/load.py`: a 1-minute
-   load average over twice the cores; `KEEPER_ALLOW_LOAD=1` runs anyway, and its timeouts then read like a broken
+   load average over twice the cores, after waiting up to 10 minutes for it to fall, `KEEPER_LOAD_WAIT` seconds; `KEEPER_ALLOW_LOAD=1` runs anyway, and its timeouts then read like a broken
    Keeper), and the proof's tests keep their small files in a scratch home, never this Mac's real Keeper folder (FIX-0090).
 2. Run `bash scripts/release.sh`: it checks the three versions agree, the tree is clean, the tag is new and the commit is on
    `origin/main`, runs the gates of step 1, then tags `vX.Y.Z` and pushes the tag. It builds nothing.

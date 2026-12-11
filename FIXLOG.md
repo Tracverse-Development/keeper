@@ -753,3 +753,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `scripts/bench/test_references.py` (run by check.sh) fails when `scripts/`, `docs/` (plans and proposals aside), `.github/`, ARCHITECTURE.md or README.md name a workflow or a `scripts/…sh|py` that is not on disk; review follow-up: the first guard missed the very line fixed (a URL, `…/actions/workflows/release.yml`) and script paths written `./scripts/`, `"$root/scripts/`, `../scripts/`, and would pass if a folder it reads moved; it now reads workflow names anywhere, scripts in every form, and fails when any place it reads yields no file; the old `echo` line alone turns it red.
 - **Evidence:** bench unittests 9 passed (after the follow-up); `bash -n scripts/release.sh` ok; full check.sh in the commit.
 
+### FIX-0094 — The release gate's smoke refused on the load the gate's own proof had just raised (2026-12-11)
+- **Area:** Release gate (`scripts/bench/load.py`, `scripts/bench/smoke.sh`, `docs/RELEASING.md`)
+- **Symptom:** twice on 2026-12-11 the 0.33.0 gate began on a quiet Mac (load 16.3 at 13:47, 10.8 at 14:02), the proof passed 22 of 22, and the smoke refused at once: load 49.1 and then 24.7, lifted largely by the proof's own build and tests. No tag; a quiet window could almost never carry the gate through.
+- **Root cause:** the load check read the load once and refused on that reading.
+- **Fix:** `wait_for_quiet` reads it again every 15 s for up to 10 minutes (`KEEPER_LOAD_WAIT` seconds) and refuses only if it is still over twice the cores, saying how long it waited; it never runs on a busy computer, and `KEEPER_ALLOW_LOAD=1` still runs anyway. The proof and the smoke both use it through `load.py`. Decided by the manager (option 1 of two).
+- **Guard:** `scripts/bench/test_load.py` `WaitTest` with a fake clock: a load that stays at 49.1 is refused after waiting 600 s; one that falls inside the wait runs; a quiet computer, or run-anyway, does not wait.
+- **Evidence:** bench unittests 12 passed; `KEEPER_LOAD_WAIT=1 python3 scripts/bench/load.py` exit 0 at load 19.6; full check.sh in the commit.
+
