@@ -8,7 +8,9 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.24.1] - 2026-12-11
+
+"Cancel the reminder" knows which one you mean.
 
 ### Fixed
 - "Cancel the reminder", "cancel that reminder" and "never mind the reminder" now cancel the one
