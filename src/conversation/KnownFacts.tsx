@@ -7,7 +7,7 @@ import { useState } from 'react';
 
 import { core, sentence } from '../kernel/ipc';
 import type { Fact } from '../kernel/ipc-types';
-import { knownLine, stillKnown } from './known-facts';
+import { forgetNote, knownLine, stillKnown } from './known-facts';
 import { UndoFact } from './UndoFact';
 
 export function KnownFacts({ facts, keeper }: { facts: Fact[]; keeper: string }) {
@@ -17,13 +17,14 @@ export function KnownFacts({ facts, keeper }: { facts: Fact[]; keeper: string })
   const forgotten: ReadonlySet<string> = new Set(forgottenAt.keys());
   const [busy, setBusy] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const left = stillKnown(facts, forgotten);
 
   const forget = async (id: string) => {
     setBusy(id);
     setError(null);
     try {
-      await core.forgetFact(id, keeper || undefined);
+      setNote(forgetNote(await core.forgetFact(id, keeper || undefined)));
       setForgottenAt((m) => new Map(m).set(id, Date.now()));
     } catch (e) {
       setError(sentence(e));
@@ -70,6 +71,7 @@ export function KnownFacts({ facts, keeper }: { facts: Fact[]; keeper: string })
               </li>
             ))}
           {left.length === 0 && forgottenAt.size === 0 && <li className="muted">Nothing from this answer is remembered any more.</li>}
+          {note && <li className="muted">{note}</li>}
           {error && <li className="error-line">{error}</li>}
         </ul>
       )}

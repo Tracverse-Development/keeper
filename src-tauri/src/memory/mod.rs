@@ -21,7 +21,7 @@ pub mod records;
 pub mod scene_cache;
 mod scene_marks;
 mod scrub;
-pub use scrub::FORGOTTEN_TITLE;
+pub use scrub::{FORGOTTEN_TITLE, OLDER_CHATS};
 #[cfg(test)]
 mod live_test;
 #[cfg(test)]

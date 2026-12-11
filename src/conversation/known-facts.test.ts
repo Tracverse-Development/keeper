@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { forgottenWords, knownLine, stillKnown } from './known-facts.ts';
+import { forgetNote, forgottenWords, knownLine, stillKnown } from './known-facts.ts';
 
 test('known facts: a fact that left memory is labelled replaced or forgotten', () => {
   assert.equal(forgottenWords(true), 'Replaced');
@@ -23,3 +23,12 @@ test('known facts: the chip counts what is left and says when nothing is', () =>
   assert.equal(knownLine(0, 1), 'Forgot the one thing it knew');
   assert.equal(knownLine(0, 4), 'Forgot all 4 things it knew');
 });
+
+test('known facts: a Forget shows the core\'s older-chats sentence only when there is one (DESK-ERASE-003)', () => {
+  const said = 'An older chat from before I kept track of where I learned things may still mention it; you can delete that chat from your chats list.';
+  assert.equal(forgetNote(said), said);
+  assert.equal(forgetNote(null), null);
+  assert.equal(forgetNote(undefined), null, 'an older core returns nothing');
+  assert.equal(forgetNote('   '), null);
+});
+

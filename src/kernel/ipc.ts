@@ -222,8 +222,9 @@ export const core = {
   overview: (keeper?: string) => invoke<Overview>('memory_overview', { keeper }),
   /** Delete a reminder: erased from the keeper's graph, and it will not fire. */
   reminderCancel: (id: string, keeper?: string) => invoke<void>('reminder_cancel', { id, keeper }),
-  /** Erase one fact from a keeper's graph (the active keeper when none is named). */
-  forgetFact: (id: string, keeper?: string) => invoke<void>('memory_forget_fact', { id, keeper }),
+  /** Erase one fact from a keeper's graph (the active keeper when none is named). Resolves to a
+   * sentence to show when the chat that taught it may still mention it, else null. */
+  forgetFact: (id: string, keeper?: string) => invoke<string | null>('memory_forget_fact', { id, keeper }),
   voiceAuthorize: () => invoke<void>('voice_authorize'),
   /** Keeper's browser: a web page inside Keeper (core `browser`). */
   browserOpen: (url: string) => invoke<BrowserState>('browser_open', { url }),

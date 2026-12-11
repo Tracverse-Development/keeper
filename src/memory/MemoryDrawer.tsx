@@ -9,6 +9,7 @@ import { mindName } from '../kernel/mind-words.ts';
 import { useEffect, useRef, useState } from 'react';
 
 import { core, sentence, type Overview } from '../kernel/ipc';
+import { forgetNote } from '../conversation/known-facts';
 import { withoutPrefixes } from './questions';
 import { QuestionsTab } from './QuestionsTab';
 import { useEscape } from '../kernel/use-escape';
@@ -28,6 +29,7 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
   useEscape(open, onClose);
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('Conversations');
 
   // The keeper this drawer shows now: an answer for a keeper switched away from is dropped.
@@ -72,7 +74,7 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
 
   const forget = async (id: string) => {
     try {
-      await core.forgetFact(id);
+      setNote(forgetNote(await core.forgetFact(id)));
       load();
     } catch (e) {
       setError(sentence(e));
@@ -108,6 +110,7 @@ export function MemoryDrawer({ open, onClose, refreshKey, keeper }: { open: bool
       </div>
       <div className="drawer-body">
         {tab !== 'Questions' && error && <p className="error-line">{error}</p>}
+        {tab !== 'Questions' && note && <p className="muted small">{note}</p>}
         {tab !== 'Questions' && !data && !error && <span className="spinner" />}
         {data && tab === 'Conversations' && (data.turns.length === 0 ? <p className="muted">No conversations yet. Say hello.</p> : (
           <ul className="records history">

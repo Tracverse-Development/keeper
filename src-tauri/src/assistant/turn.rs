@@ -250,10 +250,7 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     // A fresh visual answer is kept under its question; a lesson's cards are prepared next.
     let taught_or_forgot = !thought.remember.is_empty() || !forget.is_empty();
     if !answer.cached && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
-        if let Some(mut scene) = CachedScene::new(said, &reply, &panels) {
-            // Dated when the turn began, before recall read any facts: a forget during the turn
-            // leaves this scene no newer than its mark (DESK-ERASE-003).
-            scene.at = at.clone();
+        if let Some(scene) = dated_scene(said, &reply, &panels, &at) {
             later.add(&scene, "scene");
         }
     }
@@ -356,3 +353,27 @@ mod stored_outcome_tests {
         assert_eq!(super::stored_outcome("open-app", "Opened Notes"), "Opened Notes");
     }
 }
+
+/// The scene a turn keeps, dated when the turn BEGAN (`at`, taken before recall read any facts),
+/// not when it ended: a forget pressed during the turn leaves it no newer than the forget's mark,
+/// so it is never served (DESK-ERASE-003, FIX-0087).
+fn dated_scene(said: &str, reply: &str, panels: &[crate::stage::Panel], at: &str) -> Option<CachedScene> {
+    CachedScene::new(said, reply, panels).map(|scene| CachedScene { at: at.to_string(), ..scene })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dated_scene;
+
+    // FIX-0087 (d733dc2): the kept scene carries the turn's start, not the moment it was kept.
+    #[test]
+    fn a_turns_scene_is_dated_when_the_turn_began() {
+        let panels: Vec<crate::stage::Panel> = serde_json::from_value::<crate::stage::Panel>(serde_json::json!({"kind": "text", "title": "t", "body": "b"})).ok().into_iter().collect();
+        let began = "2026-12-11T10:00:00Z";
+        let scene = dated_scene("Explain rainbows", "Light bends.", &panels, began).expect("a scene with a panel is kept");
+        assert_eq!(scene.at, began);
+        assert_eq!(scene.question, "Explain rainbows");
+        assert!(dated_scene("Explain rainbows", "Light bends.", &[], began).is_none(), "nothing shown, nothing kept");
+    }
+}
+

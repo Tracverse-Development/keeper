@@ -1,11 +1,7 @@
 //! The words of a turn's reply: the mind's own, then what its abilities did, each said once.
 
-use crate::memory::Fact;
+use crate::memory::{Fact, OLDER_CHATS};
 use crate::sdk::Outcome;
-
-/// Said when a forgotten fact is older than the link to the chat that taught it: that chat's
-/// words cannot be found without guessing by words, so the person is told how to remove them.
-pub(super) const OLDER_CHATS: &str = "An older chat from before I kept track of where I learned things may still mention it; you can delete that chat from your chats list.";
 
 /// The mind's words, then what the abilities did (an ability's own sentence is the truth about it).
 /// The mind writes its reply BEFORE the abilities run, so (FIX-0039):

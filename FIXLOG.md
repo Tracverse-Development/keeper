@@ -702,3 +702,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `a_mark_survives_a_reload_and_refuses_older_scenes` (scene_marks.rs); live `live_a_forget_while_the_node_is_down_holds_and_is_finished_later` (scrub.rs: forget through a client on a closed port, the lesson is not served though the node still holds it, then a recall erases it and settles the mark).
 - **Evidence:** the three live forget tests passed on the local node with KEEPER_HOME in a scratch folder (3 passed, 6.2 s); touched-module tests 42 passed; full `scripts/check.sh` in the commit.
 
+### FIX-0088 — The Forget button and memory screen didn't say an older chat may still mention the fact (2026-12-11)
+- **Area:** Erasure (`src-tauri/src/memory/scrub.rs`, `src-tauri/src/memory/mod.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/assistant/compose.rs`, `src-tauri/src/assistant/turn.rs`, `src/kernel/ipc.ts`, `src/conversation/known-facts.ts`, `src/conversation/KnownFacts.tsx`, `src/memory/MemoryDrawer.tsx`)
+- **Symptom:** (DESK-ERASE-003 part 1, loop gap G21.1) forgetting a fact from before 0.27 in chat said that its older chat may still mention it (FIX-0086), but the Forget button under an answer and the memory screen's Forget said nothing: `memory_forget_fact` returned nothing to the window.
+- **Root cause:** the command threw away what the forget knew about the fact's link.
+- **Fix:** `forget_fact_id` returns `OLDER_CHATS` (now owned by `memory`) when the forgotten fact has no link to its chat, None otherwise and when the fact could not be read (claims nothing it doesn't know); `memory_forget_fact` returns it; `core.forgetFact` resolves to `string | null`; `forgetNote()` decides what to show, and both screens show it as a quiet line. Also, the d733dc2 dating of a chat turn's scene moved into a tested pure step (`dated_scene` in turn.rs), as the manager asked.
+- **Guard:** `known facts: a Forget shows the core's older-chats sentence only when there is one` (known-facts.test.ts); `a_turns_scene_is_dated_when_the_turn_began` (turn.rs).
+- **Evidence:** full `scripts/check.sh` in the commit.
+

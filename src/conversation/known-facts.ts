@@ -22,3 +22,13 @@ export function knownLine(left: number, total: number): string {
 export function forgottenWords(learnedSomething: boolean): string {
   return learnedSomething ? 'Replaced' : 'Forgot';
 }
+
+/**
+ * What to show after a Forget: the core's sentence when the chat that taught the fact may still
+ * mention it (DESK-ERASE-003), else nothing. Blank or missing (an older core) shows nothing.
+ */
+export function forgetNote(fromCore: string | null | undefined): string | null {
+  const note = fromCore?.trim();
+  return note ? note : null;
+}
+

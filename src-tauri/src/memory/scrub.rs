@@ -22,6 +22,11 @@ impl Turn {
 }
 
 /// The name a chat gets when the turn it was named after is cleared.
+/// Said when a forgotten fact is older than the link to the chat that taught it: that chat's
+/// words cannot be found without guessing by words, so the person is told how to remove them
+/// (in chat by the reply, and by the Forget button and memory screen: DESK-ERASE-003).
+pub const OLDER_CHATS: &str = "An older chat from before I kept track of where I learned things may still mention it; you can delete that chat from your chats list.";
+
 pub const FORGOTTEN_TITLE: &str = "A chat with something forgotten";
 
 impl Fact {
@@ -52,17 +57,23 @@ impl Memory {
 
     /// Forget the fact with this id at the person's request (the Forget button, the memory
     /// screen): its turn is found from the fact itself; an unknown id is erased all the same.
-    pub async fn forget_fact_id(&self, fact_id: &str) -> WriteReceipt {
+    /// Returns `OLDER_CHATS` when the chat that taught it can't be cleared (a fact from before
+    /// the link), so the screen can say so; None when there is nothing more to tell.
+    pub async fn forget_fact_id(&self, fact_id: &str) -> Option<&'static str> {
         match self.facts().await.ok().and_then(|(facts, _)| facts.into_iter().find(|f| f.id == fact_id)) {
-            Some(fact) => self.forget_fact(&fact).await,
+            Some(fact) => {
+                self.forget_fact(&fact).await;
+                (!fact.turn_known()).then_some(OLDER_CHATS)
+            }
             // The fact could not be read (node error, or not written yet): erase it by id, and
             // the scene cache goes all the same, since a lesson may have quoted it.
             None => {
-                let receipt = self.erase_fact(fact_id).await;
+                self.erase_fact(fact_id).await;
                 if let Err(e) = self.drop_scenes().await {
                     crate::kernel::log::error("memory", &format!("cached scenes were not erased after a forget: {e}"));
                 }
-                receipt
+                // Nothing is known about where it was learned: claim nothing.
+                None
             }
         }
     }
