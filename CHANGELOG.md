@@ -19,6 +19,7 @@ refinements.
 - **Moving a reminder to the time it's already set for no longer cancels it.** Keeper now says it's already set for then (FIX-0100).
 - **When Claude can't answer, Keeper says why.** If Claude Code is signed out, out of usage or busy, Keeper no longer repeats Claude's error message as its answer: the built-in mind answers instead, and the note under it says what happened and what to do (FIX-0099). The same now holds for Codex, Gemini, Hermes and Ollama: no error codes, paths or web addresses, just what went wrong and how to fix it, such as "Ollama isn't running on this Mac" (FIX-0101).
 - **"Cancel it" means gone.** After cancelling a reminder, "move it to 3" no longer sets it again or says it is already set: Keeper says there is no reminder to move, and a cancelled reminder is never brought up at the next start (FIX-0102).
+- **One answer to "which reminder?".** "Cancel it", "move it", "snooze" and "move it to tomorrow" now all mean the same reminder by the same rules: the one you set, moved or snoozed last, or the one that just went off; never the next time of a daily reminder, and never one you cancelled (snooze says so). A removed keeper's reminders are never "it" (FIX-0103).
 
 ## [0.33.0] - 2026-12-11
 
