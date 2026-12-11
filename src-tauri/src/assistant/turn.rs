@@ -250,7 +250,10 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     // A fresh visual answer is kept under its question; a lesson's cards are prepared next.
     let taught_or_forgot = !thought.remember.is_empty() || !forget.is_empty();
     if !answer.cached && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
-        if let Some(scene) = CachedScene::new(said, &reply, &panels) {
+        if let Some(mut scene) = CachedScene::new(said, &reply, &panels) {
+            // Dated when the turn began, before recall read any facts: a forget during the turn
+            // leaves this scene no newer than its mark (DESK-ERASE-003).
+            scene.at = at.clone();
             later.add(&scene, "scene");
         }
     }
