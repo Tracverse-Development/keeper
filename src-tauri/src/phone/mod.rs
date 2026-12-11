@@ -72,7 +72,7 @@ impl PhoneLink {
         let token = fresh_token()?;
         let (key, key_words) = seal::fresh_key()?;
         // A test copy's link also carries the token its bench scripts send in the clear.
-        let url = if crate::assistant::test_drive::enabled() { format!("http://{ip}:{port}/#k={key_words}&t={token}") } else { format!("http://{ip}:{port}/#k={key_words}") };
+        let url = if crate::kernel::test_link::enabled() { format!("http://{ip}:{port}/#k={key_words}&t={token}") } else { format!("http://{ip}:{port}/#k={key_words}") };
         let status = PhoneStatus { on: true, qr: qr_data_uri(&url)?, url };
         server::spawn(server.clone(), token, key, app.clone());
         if let Ok(mut r) = self.running.lock() {

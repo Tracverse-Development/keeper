@@ -13,5 +13,6 @@ pub mod time;
 pub mod usage;
 pub mod window_fit;
 pub mod slug;
+pub mod test_link;
 
 pub use error::{DeskError, Result};

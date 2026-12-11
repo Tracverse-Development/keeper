@@ -55,7 +55,7 @@ fn json_reply(req: Request, status: u16, value: Value) {
 
 /// The test link's plain request: its token as a Bearer header (test copies only).
 fn plain_allowed(req: &Request, token: &str) -> bool {
-    crate::assistant::test_drive::enabled()
+    crate::kernel::test_link::enabled()
         && req.headers().iter().find(|h| h.field.equiv("Authorization")).and_then(|h| h.value.as_str().strip_prefix("Bearer ")).is_some_and(|given| same_token(given, token))
 }
 
