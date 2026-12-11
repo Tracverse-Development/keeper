@@ -66,13 +66,13 @@ fn sign_in(engine: &str) -> &'static str {
     }
 }
 
-/// What a Claude Code failure means for the person, from its own message or stderr. Never the
+/// What an engine's failure means for the person, from its own message or stderr. Never the
 /// raw text: it can hold paths, request ids or a stack, and it is not addressed to them.
 pub fn words(engine: &str, raw: &str) -> String {
     let name = label(engine);
     let said = raw.to_lowercase();
     let any = |marks: &[&str]| marks.iter().any(|m| said.contains(m));
-    if any(&["not logged in", "/login", "invalid api key", "oauth", "authentication", "error: 401"]) {
+    if any(&["not logged in", "/login", "invalid api key", "oauth", "authentication", "auth method", "error: 401"]) {
         format!("{name} is signed out. Sign in again ({}), and I'll use it next time.", sign_in(engine))
     } else if any(&["usage limit", "rate limit", "rate_limit", "error: 429", "limit reached", "credit balance"]) {
         format!("{name}'s usage limit is reached for now. It resets later; until then I'll answer with the built-in mind.")
@@ -125,6 +125,7 @@ mod tests {
     fn every_engine_says_its_failure_in_plain_words() {
         assert!(words("codex", "error: 401 Unauthorized, please run codex login").contains("`codex login`"));
         assert!(words("gemini", "Error: rate limit exceeded (429)").starts_with("Gemini's usage limit"));
+        assert!(words("gemini", "Please set an Auth method in your settings.json").contains("signed out"));
         let hermes = from_raw("hermes", "Traceback (most recent call last):\n  File \"/opt/hermes/run.py\", line 3\nKeyError: 'x'");
         assert!(hermes.starts_with("Hermes couldn't answer") && !hermes.contains("/opt") && !hermes.contains("Traceback"), "{hermes}");
         assert!(from_ollama(true, false, "error sending request for url (http://127.0.0.1:11434/api/chat)").contains("isn't running"));
@@ -141,8 +142,9 @@ mod tests {
 
     #[tokio::test]
     async fn ollama_not_running_is_a_connect_error() {
-        // Nothing listens on port 9 here: the same error Keeper sees when Ollama is closed.
-        let e = reqwest::Client::new().get("http://127.0.0.1:9/").timeout(std::time::Duration::from_secs(5)).send().await.unwrap_err();
+        // Nothing listens on port 9 here: the same error Keeper sees when Ollama is closed. No
+        // proxy, as Keeper's own client: a Mac's proxy setting must not turn this into another error.
+        let e = reqwest::Client::builder().no_proxy().build().unwrap().get("http://127.0.0.1:9/").timeout(std::time::Duration::from_secs(5)).send().await.unwrap_err();
         assert!(e.is_connect(), "{e}");
         assert!(from_ollama(e.is_connect(), e.is_timeout(), &e.to_string()).contains("isn't running"));
     }
