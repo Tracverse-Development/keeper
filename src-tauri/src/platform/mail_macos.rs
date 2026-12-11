@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
-use super::macos::tool_output;
+use super::macos::automation_output;
 use super::Unread;
 use crate::kernel::{DeskError, Result};
 
@@ -44,7 +44,7 @@ pub fn compose(mailto: &str) -> Result<()> {
 
 /// How many unread messages Apple Mail's inbox holds, and the newest `limit` of them.
 pub async fn unread(limit: usize) -> Result<(usize, Vec<Unread>)> {
-    let out = tool_output(Command::new("/usr/bin/osascript").arg("-e").arg(UNREAD_SCRIPT).arg(limit.to_string()), MAY_ASK, "I couldn't read your inbox. Keeper may need permission to use Mail (System Settings, Privacy & Security, Automation), and Mail needs an account set up.").await?;
+    let out = automation_output(Command::new("/usr/bin/osascript").arg("-e").arg(UNREAD_SCRIPT).arg(limit.to_string()), MAY_ASK, "Mail", "I couldn't read your inbox. Keeper may need permission to use Mail (System Settings, Privacy & Security, Automation), and Mail needs an account set up.").await?;
     if out.trim() == "none" {
         return Err(DeskError::Invalid("Mail has no email account set up on this Mac yet, so there's no inbox to read. Add your account in Mail, then ask me again.".into()));
     }

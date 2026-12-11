@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
-use super::macos::tool_output;
+use super::macos::{automation_output, tool_output};
 use super::status::{Volume, MAX_AWAKE_MINUTES};
 use super::MusicDo;
 use crate::kernel::{DeskError, Result};
@@ -32,14 +32,31 @@ async fn applescript(script: &str, args: &[&str], failed: &str) -> Result<()> {
     tool_output(Command::new(OSASCRIPT).arg("-e").arg(script).args(args), MAY_ASK, failed).await.map(drop)
 }
 
-/// Asks to control System Events and the Finder with a harmless read each (the appearance, the
-/// startup disk's name), so macOS shows its Automation questions during setup rather than in the
-/// middle of "turn on dark mode" or "trash that folder" later (FIX-0069). True when both are allowed.
-pub async fn ask_automation() -> bool {
-    let settings = applescript("tell application \"System Events\" to get dark mode of appearance preferences", &[], "").await.is_ok();
-    let finder = applescript("tell application \"Finder\" to get name of startup disk", &[], "").await.is_ok();
-    settings && finder
+/// `applescript` for a script that controls `app`: a refusal or an unanswered macOS question
+/// is said as such (`automation_output`).
+async fn control(app: &str, script: &str, args: &[&str], failed: &str) -> Result<()> {
+    automation_output(Command::new(OSASCRIPT).arg("-e").arg(script).args(args), MAY_ASK, app, failed).await.map(drop)
 }
+
+/// Asks to control System Events, the Finder and Notes with a harmless read each (the
+/// appearance, the startup disk's name, how many notes), so macOS shows its Automation questions
+/// during setup rather than in the middle of "turn on dark mode", "trash that folder" or "make a
+/// note" later (FIX-0069, DESK-AUTOMATION-WAIT-001). True when all are allowed. Mail is not asked
+/// here: on a Mac with no mail account, asking opens Mail's account setup.
+pub async fn ask_automation() -> bool {
+    let mut all = true;
+    for script in AUTOMATION_ASKS {
+        all &= applescript(script, &[], "").await.is_ok();
+    }
+    all
+}
+
+/// One harmless read per app setup asks to control (each only reads).
+const AUTOMATION_ASKS: [&str; 3] = [
+    "tell application \"System Events\" to get dark mode of appearance preferences",
+    "tell application \"Finder\" to get name of startup disk",
+    "tell application \"Notes\" to count notes",
+];
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -66,7 +83,7 @@ fn dark_mode_script(on: bool) -> String {
 }
 
 pub async fn set_dark_mode(on: bool) -> Result<()> {
-    applescript(&dark_mode_script(on), &[], "I couldn't change the appearance. Keeper may need permission to control System Events (System Settings, Privacy & Security, Automation).").await
+    control("System Events", &dark_mode_script(on), &[], "I couldn't change the appearance. Keeper may need permission to control System Events (System Settings, Privacy & Security, Automation).").await
 }
 
 /// The volume script: a level is clamped to 0-100 before it is written in.
@@ -141,14 +158,14 @@ fn note_html(title: &str, body: &str) -> String {
 const NOTE_SCRIPT: &str = "on run argv\ntell application \"Notes\" to make new note with properties {body:item 1 of argv}\nend run";
 
 pub async fn new_note(title: &str, body: &str) -> Result<()> {
-    applescript(NOTE_SCRIPT, &[&note_html(title, body)], "I couldn't make the note. Keeper may need permission to use Notes (System Settings, Privacy & Security, Automation).").await
+    control("Notes", NOTE_SCRIPT, &[&note_html(title, body)], "I couldn't make the note. Keeper may need permission to use Notes (System Settings, Privacy & Security, Automation).").await
 }
 
 const QUIT_SCRIPT: &str = "on run argv\ntell application (item 1 of argv) to quit\nend run";
 
 /// Asks the app named `name` (checked by the caller) to quit; it may first ask to save.
 pub async fn quit_app(name: &str) -> Result<()> {
-    applescript(QUIT_SCRIPT, &[name], &format!("{name} didn't quit. It may be waiting for you in one of its own windows (unsaved work or a question); the first time, Keeper may also need permission to control it (System Settings, Privacy & Security, Automation).")).await
+    control(name, QUIT_SCRIPT, &[name], &format!("{name} didn't quit. It may be waiting for you in one of its own windows (unsaved work or a question); the first time, Keeper may also need permission to control it (System Settings, Privacy & Security, Automation).")).await
 }
 
 /// The Music script: one of four fixed commands, nothing else ever written into it.
@@ -162,7 +179,7 @@ fn music_script(what: MusicDo) -> &'static str {
 }
 
 pub async fn music(what: MusicDo) -> Result<()> {
-    applescript(music_script(what), &[], "The Music app didn't answer. The first time, Keeper may need permission to control it (System Settings, Privacy & Security, Automation).").await
+    control("Music", music_script(what), &[], "The Music app didn't answer. The first time, Keeper may need permission to control it (System Settings, Privacy & Security, Automation).").await
 }
 
 /// The song playing in Music now ("Song by Artist"), or None when nothing plays.
@@ -177,7 +194,7 @@ const TRASH_SCRIPT: &str = "on run argv\ntell application \"Finder\" to delete (
 
 pub async fn move_to_trash(path: &std::path::Path) -> Result<()> {
     let shown = path.display().to_string();
-    applescript(TRASH_SCRIPT, &[&shown], "The Finder didn't move that to the Trash. The first time, Keeper may need permission to control the Finder (System Settings, Privacy & Security, Automation).").await
+    control("the Finder", TRASH_SCRIPT, &[&shown], "The Finder didn't move that to the Trash. The first time, Keeper may need permission to control the Finder (System Settings, Privacy & Security, Automation).").await
 }
 
 pub async fn run_shortcut(name: &str) -> Result<()> {
@@ -190,6 +207,15 @@ pub async fn run_shortcut(name: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // DESK-AUTOMATION-WAIT-001: setup asks about Notes too (each ask only reads); never Mail,
+    // whose ask would open Mail's account setup on a Mac with no account.
+    #[test]
+    fn setup_asks_each_app_it_controls_with_a_read_only_script() {
+        let apps: Vec<&str> = AUTOMATION_ASKS.iter().map(|s| s.split('"').nth(1).unwrap()).collect();
+        assert_eq!(apps, ["System Events", "Finder", "Notes"]);
+        assert!(AUTOMATION_ASKS.iter().all(|s| s.contains(" to get ") || s.contains(" to count ")));
+    }
 
     #[test]
     fn settings_scripts_hold_only_checked_values() {

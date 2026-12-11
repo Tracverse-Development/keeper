@@ -93,6 +93,33 @@ pub(super) async fn tool_output(cmd: &mut tokio::process::Command, within: std::
     }
 }
 
+/// `tool_output` for a call that controls another app (`app`, as the person knows it): when it
+/// fails because macOS refused or nobody answered macOS's question in time, the person is told
+/// which, and what to do, instead of the general `failed` (DESK-AUTOMATION-WAIT-001).
+pub(super) async fn automation_output(cmd: &mut tokio::process::Command, within: std::time::Duration, app: &str, failed: &str) -> Result<String> {
+    let run = cmd.env("LC_ALL", "en_US.UTF-8").kill_on_drop(true).output();
+    let (timed_out, stderr) = match tokio::time::timeout(within, run).await {
+        Ok(Ok(out)) if out.status.success() => return Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        Ok(Ok(out)) => (false, String::from_utf8_lossy(&out.stderr).into_owned()),
+        Ok(Err(_)) => (false, String::new()),
+        Err(_) => (true, String::new()),
+    };
+    Err(DeskError::Io(automation_failure(app, timed_out, &stderr).unwrap_or_else(|| failed.to_string())))
+}
+
+/// Why controlling `app` failed, in words, when it is macOS's permission and not the app:
+/// refused (AppleScript error -1743) or not answered in time (our time limit ran out, or the
+/// Apple event timed out, -1712). None for any other failure.
+pub(super) fn automation_failure(app: &str, timed_out: bool, stderr: &str) -> Option<String> {
+    if stderr.contains("-1743") || stderr.contains("Not authorized to send Apple events") {
+        return Some(format!("macOS isn't letting Keeper control {app}. To allow it, open System Settings, Privacy & Security, Automation, find Keeper and switch on {app}; then ask me again."));
+    }
+    if timed_out || stderr.contains("-1712") {
+        return Some(format!("{app} didn't answer in time. macOS may be asking whether Keeper may control {app}, and that question can sit behind other windows (or {app} is waiting on a question of its own). Answer it, then ask me again."));
+    }
+    None
+}
+
 /// AppleScript string literal: backslashes and quotes escaped, so the text stays text.
 fn applescript_text(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
@@ -170,6 +197,20 @@ pub fn computer_name() -> String {
 
 #[cfg(test)]
 mod tests {
+    // DESK-AUTOMATION-WAIT-001: a refusal and a question nobody answered read differently, and
+    // both name the app; any other failure keeps the caller's own words.
+    #[test]
+    fn a_refusal_and_an_unanswered_question_are_told_apart() {
+        use super::automation_failure;
+        let refused = automation_failure("Notes", false, "execution error: Not authorized to send Apple events to Notes. (-1743)").unwrap();
+        assert!(refused.contains("isn't letting Keeper control Notes") && refused.contains("Privacy & Security, Automation"));
+        let waiting = automation_failure("Mail", true, "").unwrap();
+        assert!(waiting.contains("Mail didn't answer in time") && waiting.contains("behind other windows"));
+        let event_timeout = automation_failure("the Finder", false, "execution error: Finder got an error: AppleEvent timed out. (-1712)").unwrap();
+        assert!(event_timeout.contains("the Finder didn't answer in time"));
+        assert_eq!(automation_failure("Music", false, "execution error: Can't get track 1. (-1728)"), None);
+    }
+
     #[test]
     fn notification_text_cannot_escape_its_string() {
         assert_eq!(super::applescript_text("a\"b\\c"), "\"a\\\"b\\\\c\"");
