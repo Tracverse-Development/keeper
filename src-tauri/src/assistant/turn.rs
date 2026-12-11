@@ -247,9 +247,10 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     panels.extend(keep_card);
     // What the abilities show (a draft, a video, an agenda) follows the mind's own panels.
     panels.extend(outcomes.iter().flat_map(|o| o.panels.iter().cloned()));
-    // A fresh visual answer is kept under its question; a lesson's cards are prepared next.
+    // A fresh visual answer is kept under its question (never one made from a service it read, such
+    // as mail or a calendar: those change by the minute); a lesson's cards are prepared next.
     let taught_or_forgot = !thought.remember.is_empty() || !forget.is_empty();
-    if !answer.cached && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
+    if !answer.cached && thought.read.is_empty() && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
         if let Some(scene) = dated_scene(said, &reply, &panels, &at) {
             later.add(&scene, "scene");
         }

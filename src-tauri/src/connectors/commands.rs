@@ -64,14 +64,19 @@ pub fn connectors_set(state: State<'_, AppState>, id: String, on: bool) -> Resul
 /// The rows Settings shows, from what `claude mcp list` found and what is switched on.
 pub fn rows(servers: &[Server], switched_on: &[String]) -> Vec<ServiceRow> {
     let connected = |name: &str| servers.iter().find(|s| s.from_claude_ai && s.name == name).map(|s| s.state);
+    // A service listed under two names (Gmail) is one row, under the name it is used by.
     let mut rows: Vec<ServiceRow> = CATALOGUE
         .iter()
-        .map(|c| ServiceRow { name: c.service.into(), state: connected(c.service).unwrap_or("not-connected"), id: Some(c.id), what: Some(c.what), modes: c.modes.to_vec(), on: switched_on.iter().any(|x| x == c.id) })
+        .map(|c| {
+            let name = super::name_among(c, servers);
+            ServiceRow { state: connected(&name).unwrap_or("not-connected"), name, id: Some(c.id), what: Some(c.what), modes: c.modes.to_vec(), on: switched_on.iter().any(|x| x == c.id) }
+        })
         .collect();
+    let in_catalogue = |name: &str| CATALOGUE.iter().any(|c| c.service == name || c.aliases.contains(&name));
     rows.extend(
         servers
             .iter()
-            .filter(|s| s.from_claude_ai && !CATALOGUE.iter().any(|c| c.service == s.name))
+            .filter(|s| s.from_claude_ai && !in_catalogue(&s.name))
             .map(|s| ServiceRow { name: s.name.clone(), state: s.state, id: None, what: None, modes: vec![], on: false }),
     );
     rows

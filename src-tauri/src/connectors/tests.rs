@@ -3,7 +3,7 @@ use super::status::{login_from, servers_from, Login, Server};
 use super::*;
 
 /// The switched-on list is process-wide: tests that change it run one at a time.
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 const LIST: &str = "Checking MCP server health…\n\n\
 my-notes: node /Users/someone/notes-server.js - ✔ Connected\n\
@@ -97,7 +97,8 @@ fn settings_lists_keepers_services_first_then_the_rest_of_the_account() {
     assert_eq!((rows[0].id, rows[0].state, rows[0].on), (Some("google-calendar"), "connected", true));
     let names: Vec<_> = rows.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["Google Calendar", "Gmail", "Canva", "Broken"], "the person's own servers are not listed");
-    assert!(rows[1].id.is_none());
+    assert_eq!((rows[1].id, rows[1].on), (Some("gmail"), false), "Gmail is Keeper's, switched off");
+    assert!(rows[2].id.is_none());
     let none = super::commands::rows(&[], &[]);
     assert_eq!(none[0].state, "not-connected");
 }

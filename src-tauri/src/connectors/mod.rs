@@ -24,6 +24,7 @@
 mod catalogue;
 pub mod change;
 pub mod commands;
+mod gmail;
 mod status;
 
 use std::sync::RwLock;
@@ -78,6 +79,21 @@ pub fn tool_prefix(service: &str) -> String {
     format!("mcp__claude_ai_{}", plain_name(service))
 }
 
+/// The name a catalogue service is used under: of its names (`service`, then `aliases`), the
+/// first that the Claude account lists as connected, else the first it lists at all, else
+/// `service`. Turns, hiding and Settings all go through this, so two listings of one service
+/// (claude.ai's "Gmail" and "GMAIL_MCP") make one row and one set of allowed tools.
+pub fn service_name(c: &Connector) -> String {
+    name_among(c, &status::known_servers())
+}
+
+/// [`service_name`] against a given list of servers (Settings has its own fresh list).
+pub(crate) fn name_among(c: &Connector, servers: &[status::Server]) -> String {
+    let listed = |name: &str, connected: bool| servers.iter().any(|s| s.from_claude_ai && s.name == name && (!connected || s.state == "connected"));
+    let names = || std::iter::once(c.service).chain(c.aliases.iter().copied());
+    names().find(|n| listed(n, true)).or_else(|| names().find(|n| listed(n, false))).unwrap_or(c.service).to_string()
+}
+
 /// The prefix of one of the person's OWN Claude Code servers (not a claude.ai connector).
 fn own_server_prefix(name: &str) -> String {
     format!("mcp__{}", plain_name(name))
@@ -111,7 +127,7 @@ impl TurnConnectors {
     /// hidden, and what each connector says appended to the system prompt. `refused`: tools that
     /// stay refused whatever is connected (the acting tools).
     pub fn args(&self, refused: &str) -> Vec<String> {
-        let allowed: Vec<String> = self.using.iter().flat_map(|c| c.reads.iter().map(|t| format!("{}__{t}", tool_prefix(c.service)))).collect();
+        let allowed: Vec<String> = self.using.iter().flat_map(|c| c.reads.iter().map(move |t| format!("{}__{t}", tool_prefix(&service_name(c))))).collect();
         let mut hidden = vec![refused.to_string()];
         hidden.extend(self.writes());
         hidden.extend(status::known_servers().into_iter().filter(|s| !self.uses(s)).map(|s| s.prefix()));
@@ -133,14 +149,14 @@ impl TurnConnectors {
         ]
     }
 
-    /// The tools of the services in use that change things: named as refused, so they are not
-    /// even offered (an allow-list alone would still show them to the model).
+    /// The tools of the services in use that change things, and those Keeper refuses: named as
+    /// refused, so they are not even offered (an allow-list alone would still show them).
     fn writes(&self) -> Vec<String> {
-        self.using.iter().flat_map(|c| c.writes.iter().map(|t| format!("{}__{t}", tool_prefix(c.service)))).collect()
+        self.using.iter().flat_map(|c| c.writes.iter().chain(c.refuses.iter()).map(move |t| format!("{}__{t}", tool_prefix(&service_name(c))))).collect()
     }
 
     fn uses(&self, server: &status::Server) -> bool {
-        server.from_claude_ai && self.using.iter().any(|c| c.service == server.name)
+        server.from_claude_ai && self.using.iter().any(|c| service_name(c) == server.name)
     }
 }
 

@@ -1,0 +1,270 @@
+{
+ "_source": {
+  "what": "Google's Gmail MCP server (gmailmcp.googleapis.com/mcp/v1): its 30 tool names, and the input schema, read-only annotations and output field names of the three tools Keeper reads with. Copied by hand from the official reference pages below on 2026-12-11; other tools' schemas were not copied (Keeper hides them).",
+  "pages": [
+   "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+   "https://developers.google.com/workspace/gmail/api/reference/mcp.md.txt",
+   "https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/search_threads",
+   "https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/get_thread",
+   "https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/list_labels"
+  ],
+  "captured": false,
+  "unverified": "That claude.ai's Gmail connector (listed as Gmail or GMAIL_MCP) serves these same tools and argument names. Replace this file with a recorded tools/list from a non-founder test account and set captured to true.",
+  "list_labels_input": "The page shows no input properties ('Request message for ListLabels RPC.')."
+ },
+ "tools": [
+  {
+   "name": "apply_sensitive_message_label"
+  },
+  {
+   "name": "apply_sensitive_thread_label"
+  },
+  {
+   "name": "create_draft"
+  },
+  {
+   "name": "create_filter"
+  },
+  {
+   "name": "create_label"
+  },
+  {
+   "name": "forward"
+  },
+  {
+   "name": "get_draft"
+  },
+  {
+   "name": "get_message"
+  },
+  {
+   "name": "get_thread",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     },
+     "messageFormat": {
+      "type": "string",
+      "default": "PLAIN_TEXT",
+      "enum": [
+       "MESSAGE_FORMAT_UNSPECIFIED",
+       "MINIMAL",
+       "FULL_CONTENT",
+       "METADATA_ONLY",
+       "PLAIN_TEXT"
+      ]
+     }
+    },
+    "required": [
+     "threadId"
+    ]
+   },
+   "output": {
+    "fields": [
+     "id",
+     "messages",
+     "viewUrl",
+     "messageCount"
+    ],
+    "message": [
+     "id",
+     "snippet",
+     "subject",
+     "sender",
+     "toRecipients",
+     "ccRecipients",
+     "date",
+     "plaintextBody",
+     "attachmentIds",
+     "htmlBody",
+     "bccRecipients",
+     "attachments",
+     "labelIds",
+     "raw",
+     "threadId",
+     "historyId",
+     "internalDate",
+     "sizeEstimate",
+     "viewUrl",
+     "addressDisplayNames",
+     "originalMessageId"
+    ]
+   }
+  },
+  {
+   "name": "label_message"
+  },
+  {
+   "name": "label_thread"
+  },
+  {
+   "name": "list_drafts"
+  },
+  {
+   "name": "list_filters"
+  },
+  {
+   "name": "list_labels",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   },
+   "output": {
+    "fields": [
+     "labels"
+    ],
+    "label": [
+     "labelId",
+     "name",
+     "color",
+     "threadsTotal",
+     "threadsUnread",
+     "messagesTotal",
+     "messagesUnread",
+     "colorPreset",
+     "labelType",
+     "messageListVisibility",
+     "labelListVisibility"
+    ]
+   }
+  },
+  {
+   "name": "mark_message_spam"
+  },
+  {
+   "name": "mark_thread_spam"
+  },
+  {
+   "name": "reply"
+  },
+  {
+   "name": "search_threads",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "pageSize": {
+      "type": "integer",
+      "default": 20,
+      "maximum": 50
+     },
+     "pageToken": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     },
+     "includeTrash": {
+      "type": "boolean",
+      "default": false
+     },
+     "view": {
+      "type": "string",
+      "default": "THREAD_VIEW_MINIMAL",
+      "enum": [
+       "THREAD_VIEW_UNSPECIFIED",
+       "THREAD_VIEW_METADATA_ONLY",
+       "THREAD_VIEW_MINIMAL",
+       "THREAD_VIEW_IDS_ONLY",
+       "THREAD_VIEW_SUMMARY"
+      ]
+     }
+    },
+    "required": []
+   },
+   "output": {
+    "fields": [
+     "threads",
+     "nextPageToken",
+     "resultCountEstimate",
+     "omittedContent"
+    ],
+    "thread": [
+     "id",
+     "messages",
+     "viewUrl",
+     "messageCount"
+    ],
+    "message": [
+     "id",
+     "snippet",
+     "subject",
+     "sender",
+     "toRecipients",
+     "ccRecipients",
+     "date",
+     "plaintextBody",
+     "attachmentIds",
+     "htmlBody",
+     "bccRecipients",
+     "attachments",
+     "labelIds",
+     "raw",
+     "threadId",
+     "historyId",
+     "internalDate",
+     "sizeEstimate",
+     "viewUrl",
+     "addressDisplayNames",
+     "originalMessageId"
+    ]
+   }
+  },
+  {
+   "name": "send_message"
+  },
+  {
+   "name": "trash_message"
+  },
+  {
+   "name": "trash_thread"
+  },
+  {
+   "name": "unlabel_message"
+  },
+  {
+   "name": "unlabel_thread"
+  },
+  {
+   "name": "unmark_message_spam"
+  },
+  {
+   "name": "unmark_thread_spam"
+  },
+  {
+   "name": "untrash_message"
+  },
+  {
+   "name": "untrash_thread"
+  },
+  {
+   "name": "update_draft"
+  },
+  {
+   "name": "update_label"
+  },
+  {
+   "name": "update_message_labels"
+  }
+ ]
+}
