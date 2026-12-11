@@ -68,7 +68,13 @@ pub struct Run {
 /// The program leads its own process group, so pausing it (`control`) also pauses the commands
 /// it runs, and nothing else.
 pub fn spawn(program: &Path, args: &[String], cwd: &Path, stdin: bool) -> Result<Child> {
+    spawn_with(program, args, cwd, stdin, &[])
+}
+
+/// `spawn` with extra environment variables (the approved call a hook checks: `connectors::change`).
+pub fn spawn_with(program: &Path, args: &[String], cwd: &Path, stdin: bool, env: &[(&str, String)]) -> Result<Child> {
     let mut command = Command::new(program);
+    command.envs(env.iter().map(|(k, v)| (*k, v.as_str())));
     #[cfg(unix)]
     command.process_group(0);
     command

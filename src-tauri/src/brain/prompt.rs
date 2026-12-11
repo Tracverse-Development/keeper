@@ -112,6 +112,7 @@ fn from_value(v: &serde_json::Value) -> Thought {
         actions: list("actions").into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect(),
         panels: v["panels"].clone(),
         plan: v["plan"].clone(),
+        change: v["change"].clone(),
         needs_computer: v["needsComputer"].as_bool().unwrap_or(false),
         switch_mode: v["switchMode"].as_str().map(str::to_string),
         ..Thought::default()

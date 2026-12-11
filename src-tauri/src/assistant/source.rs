@@ -159,7 +159,8 @@ async fn answer_in(app: &tauri::AppHandle, state: &AppState, memory: &Memory, ke
     if quick && mind.id == "claude" {
         mind.label = format!("{} (quick)", mind.label);
     }
-    Answer { thought, mind, cached: false, switched: None }
+    // A change to the person's calendar (or another connected service) waits for their Approve.
+    approval::offer_change(state, keeper, ctx, chat, Answer { thought, mind, cached: false, switched: None })
 }
 
 /// Step 1: the abilities the person's words ask for, with no mind (`understand`: the words as

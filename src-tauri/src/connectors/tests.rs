@@ -125,3 +125,6 @@ fn the_engine_keeps_every_server_off_unless_a_connector_is_on_for_the_turn() {
     assert!(tutor.iter().any(|a| a == "--strict-mcp-config"));
     remember(&[]);
 }
+
+#[path = "change_tests.rs"]
+mod change_tests;

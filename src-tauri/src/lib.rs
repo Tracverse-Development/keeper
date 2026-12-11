@@ -42,6 +42,11 @@ pub fn look_guard_hook() {
     brain::look_hook::run_hook();
 }
 
+/// `keeper --change-guard`: allow only the approved change to a connected service (`connectors::change`).
+pub fn change_guard_hook() {
+    connectors::change::run_hook();
+}
+
 pub fn run() {
     // A crash is written down before the app ends (kernel::log).
     kernel::log::catch_panics();

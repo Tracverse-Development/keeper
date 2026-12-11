@@ -8,6 +8,16 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
+## [Unreleased]
+
+### Added
+- **Add, move and delete Google Calendar events, each one approved by you.** In Assistant mode
+  with the calendar switched on, "put the dentist on Tuesday at 3" shows a card with exactly what
+  will change: the event, its times, anything else that will be set, and who Google will email.
+  Nothing changes until you press Approve, and then only that exact change is made: Keeper's own
+  safety check refuses any other call before it reaches Google. Answering invitations works the
+  same way. Saying no is recorded and nothing happens.
+
 ## [0.23.0] - 2026-12-10
 
 Keeper starts using the services you've connected to your own Claude account.

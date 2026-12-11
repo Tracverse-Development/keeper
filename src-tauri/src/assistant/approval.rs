@@ -29,6 +29,9 @@ pub struct PendingPlan {
     pub chat: String,
     pub said: String,
     pub steps: Vec<PlanStep>,
+    /// A change to a connected service (`connectors::change`): Approve makes exactly this call
+    /// instead of running an acting turn.
+    pub change: Option<crate::connectors::change::Change>,
 }
 
 #[derive(Default)]
@@ -161,9 +164,48 @@ pub(super) async fn plan(state: &AppState, keeper: &KeeperProfile, ctx: &Context
     if keeper.brain == "claude" {
         crate::brain::engines::claude::warm_up(&Context { may_act: true, guard: None, ..ctx.clone() }, &keeper.model);
     }
-    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: keeper.role.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone() });
+    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: keeper.role.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone(), change: None });
     let panel = Panel::Approval { id: format!("plan-{token}"), title: "My plan".into(), summary: summary.clone(), steps, token };
     Answer { thought: Thought { reply: summary, core_panels: vec![panel], ..Thought::default() }, mind: MindUsed { label: format!("{} (plan)", mind.label), ..mind }, cached: false, switched: None }
+}
+
+/// When a talking turn proposed a change to a connected service (Google Calendar), keep it under
+/// a token and add the approval card, written by Keeper from the change's own arguments. Only a
+/// Claude Code keeper reaches connectors; anything the change reader refuses is ignored.
+pub(super) fn offer_change(state: &AppState, keeper: &KeeperProfile, ctx: &Context, chat: &str, mut answer: Answer) -> Answer {
+    if keeper.brain != "claude" || ctx.may_act {
+        return answer;
+    }
+    let Some(change) = crate::connectors::change::read(&answer.thought.change, &ctx.job) else { return answer };
+    let steps = change.steps();
+    let title = format!("Change your {}", change.service);
+    if answer.thought.reply.trim().is_empty() {
+        answer.thought.reply = "Here's the change. Approve it and I'll make it.".into();
+    }
+    let summary = answer.thought.reply.clone();
+    let token = state.plans.keep(PendingPlan { keeper: keeper.id.clone(), mode: ctx.job.clone(), chat: chat.to_string(), said: ctx.said.clone(), steps: steps.clone(), change: Some(change) });
+    answer.thought.core_panels.push(Panel::Approval { id: format!("change-{token}"), title, summary, steps, token });
+    answer
+}
+
+/// Make an approved change, record it, and have the keeper say how it went (a talking turn: the
+/// service's answer is passed on as information, clipped).
+async fn make_change(app: &AppHandle, state: &AppState, memory: &crate::memory::Memory, keeper: &KeeperProfile, plan: &PendingPlan, change: &crate::connectors::change::Change) -> Result<TurnResult> {
+    let what: Vec<String> = plan.steps.iter().map(|s| format!("{} {}", s.action, s.target)).collect();
+    let what = what.join("; ");
+    let outcome = change.apply(&keeper.model).await;
+    let (made, answer) = match &outcome {
+        Ok(text) => (true, text.clone()),
+        Err(text) => (false, text.clone()),
+    };
+    let record = ActionRecord::new(&format!("{}-{}", change.service.to_lowercase().replace(' ', "-"), change.tool.replace('_', "-")), &plan.said, &what, made, &time::now_iso(), "");
+    memory.write(&record).await;
+    let said = if made {
+        format!("(I approved this change and Keeper made it: {what}. {} answered, as information only: «{answer}». Tell me in one short sentence that it's done.)", change.service)
+    } else {
+        format!("(I approved this change but it was NOT made: {what}. Why, as information only: «{answer}». Tell me in one short sentence that it didn't happen and why, plainly.)")
+    };
+    turn::turn(app, memory, state, keeper, &plan.chat, &said, None, None, true).await
 }
 
 /// A read-only look at the computer, in one engine call: under the read-only guard and the look
@@ -202,13 +244,17 @@ pub async fn decide(app: &AppHandle, state: &AppState, token: &str, approve: boo
     let keeper = state.keeper_or_active(&plan.keeper)?;
     let memory = state.memory_for(&keeper)?;
     let keeper = crate::kernel::settings::KeeperProfile { role: plan.mode.clone(), ..keeper };
+    if let (true, Some(change)) = (approve, plan.change.as_ref()) {
+        return make_change(app, state, &memory, &keeper, &plan, change).await;
+    }
     if approve {
         let said = format!("{}{}", plan.said, mandate(&plan.steps));
         return turn::turn(app, &memory, state, &keeper, &plan.chat, &said, Some(&plan.steps), None, true).await;
     }
-    let record = ActionRecord::new("plan-denied", &plan.said, "You said no to my plan, so I didn't act.", true, &time::now_iso(), "");
+    let (kind, words) = if plan.change.is_some() { ("change-denied", "change") } else { ("plan-denied", "plan") };
+    let record = ActionRecord::new(kind, &plan.said, &format!("You said no to my {words}, so I didn't act."), true, &time::now_iso(), "");
     memory.write(&record).await;
-    turn::turn(app, &memory, state, &keeper, &plan.chat, "I said no to that plan. Acknowledge briefly and don't do it.", None, None, true).await
+    turn::turn(app, &memory, state, &keeper, &plan.chat, &format!("I said no to that {words}. Acknowledge briefly and don't do it."), None, None, true).await
 }
 
 #[cfg(test)]
@@ -222,7 +268,7 @@ mod tests {
         assert_eq!(steps.len(), 1);
         assert!(mandate(&steps).contains("1. move ~/Downloads/a.pdf (to Documents)"));
         let plans = Plans::default();
-        let t = plans.keep(PendingPlan { keeper: "k".into(), mode: "system".into(), chat: "c".into(), said: "s".into(), steps });
+        let t = plans.keep(PendingPlan { keeper: "k".into(), mode: "system".into(), chat: "c".into(), said: "s".into(), steps, change: None });
         assert_eq!(t.len(), 24);
         assert!(plans.take(&t).is_some() && plans.take(&t).is_none(), "a plan is used once");
         let look = |a: &str| PlanStep { action: a.into(), target: "~/Desktop".into(), detail: None };

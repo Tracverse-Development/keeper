@@ -5,7 +5,8 @@
 //!
 //! Pattern: a Facade over Claude Code's connector support. The catalogue below is the ONE list of
 //! services Keeper knows how to use; each names the modes that may use it, the tools it may call
-//! (reading only, for now) and what it says to the engine. A connector is used only when:
+//! (reading only; a change goes through the person's approval, `change`) and what it says to the
+//! engine. A connector is used only when:
 //! - the person switched it on in Settings (`Settings::connectors`, off by default),
 //! - the turn's mode is one the connector names,
 //! - the brain is Claude Code and the turn is a talking turn: an acting turn runs Claude Code
@@ -21,6 +22,7 @@
 //! instant answer the connector does better ("what's on my calendar" from Google, not the Mac).
 
 mod catalogue;
+pub mod change;
 pub mod commands;
 mod status;
 
@@ -85,6 +87,21 @@ fn plain_name(name: &str) -> String {
     name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
 }
 
+/// How a talking turn proposes a change it may not make itself (`change`).
+const PROPOSE: &str = "You cannot change it yourself: its tools that change things are not yours. When the person asks you to \
+add, move, change or delete something there, or to answer an invitation, first read what you need (an event's id), then put \
+ONE proposed change in your JSON as \"change\": {\"tool\": \"<one of the tools below>\", \"arguments\": {<its exact arguments>}, \
+\"about\": \"<the event's title and time, as you read them>\"}, and a one-sentence reply asking them to approve it. Keeper shows \
+them exactly that change and makes it only if they approve, so never say it is done. The tools and their arguments:";
+
+/// What the engine is told about one connector: what it is for, and how to propose a change.
+fn brief(c: &Connector) -> String {
+    if c.writes.is_empty() {
+        return c.brief.to_string();
+    }
+    format!("{}\n{PROPOSE} {}", c.brief, c.changes)
+}
+
 /// The most model turns a connector turn may take: a look-up or two, then the answer.
 const MAX_TURNS: &str = "6";
 
@@ -98,7 +115,7 @@ impl TurnConnectors {
         let mut hidden = vec![refused.to_string()];
         hidden.extend(self.writes());
         hidden.extend(status::known_servers().into_iter().filter(|s| !self.uses(s)).map(|s| s.prefix()));
-        let brief: Vec<&str> = self.using.iter().map(|c| c.brief).collect();
+        let brief: Vec<String> = self.using.iter().map(|c| brief(c)).collect();
         vec![
             "--append-system-prompt".into(),
             brief.join("\n\n"),

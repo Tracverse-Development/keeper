@@ -105,6 +105,10 @@ pub struct Thought {
     /// `assistant::approval`). Raw from the engine; validated where it is used.
     #[serde(default)]
     pub plan: serde_json::Value,
+    /// One change to a connected service the engine proposes (`connectors::change`). Raw from
+    /// the engine; read and shown for approval by the core, never made by the turn itself.
+    #[serde(default)]
+    pub change: serde_json::Value,
     /// Panels only the core may show (a plan to approve, your facts); never from the model.
     #[serde(skip)]
     pub core_panels: Vec<crate::stage::Panel>,

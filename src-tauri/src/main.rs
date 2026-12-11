@@ -6,5 +6,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--look-guard") {
         return keeper_lib::look_guard_hook();
     }
+    // ...and as the change hook (only the change the person approved may reach a service).
+    if std::env::args().nth(1).as_deref() == Some("--change-guard") {
+        return keeper_lib::change_guard_hook();
+    }
     keeper_lib::run();
 }

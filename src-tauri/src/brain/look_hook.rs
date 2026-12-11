@@ -19,9 +19,14 @@ pub const MARK: &str = "Keeper only looks here:";
 /// The command Claude Code runs for the hook: this program with `--look-guard` (None if the
 /// program's own path is unknown or unsafe to put in a command line; then the backstop alone holds).
 pub fn command() -> Option<String> {
+    command_with("--look-guard")
+}
+
+/// This program called back with `flag` (`--look-guard`, `--change-guard`) as a hook command.
+pub fn command_with(flag: &str) -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let path = exe.to_str()?;
-    path.chars().all(|c| c.is_ascii_alphanumeric() || "/._- ".contains(c)).then(|| format!("'{path}' --look-guard"))
+    path.chars().all(|c| c.is_ascii_alphanumeric() || "/._- ".contains(c)).then(|| format!("'{path}' {flag}"))
 }
 
 /// The `--settings` value that installs the hook for every tool.
