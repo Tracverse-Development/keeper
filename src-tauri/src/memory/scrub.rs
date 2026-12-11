@@ -37,6 +37,11 @@ impl Memory {
     /// The fact is gone either way; the turn is cleared when the node can be reached.
     pub async fn forget_fact(&self, fact: &Fact) -> WriteReceipt {
         let receipt = self.erase_fact(&fact.id).await;
+        // A kept lesson may quote any fact it was given (recall, card prefetches), under any
+        // question's key: the whole scene cache goes, and lessons are made again on demand.
+        if let Err(e) = self.drop_scenes().await {
+            crate::kernel::log::error("memory", &format!("cached scenes were not erased after a forget: {e}"));
+        }
         if fact.turn_known() {
             if let Err(e) = self.clear_turn(&fact.from_chat, &fact.from_turn).await {
                 crate::kernel::log::error("memory", &format!("a forgotten fact's turn was not cleared: {e}"));
@@ -60,10 +65,6 @@ impl Memory {
         let turns = self.chat_turns(chat).await?;
         let Some(turn) = turns.iter().find(|t| t.id == turn_id) else { return Ok(false) };
         let cleared = turn.forgotten();
-        // The scene's words go too; a failure there is logged and the turn is still cleared.
-        if let Err(e) = self.drop_scene(&turn.said).await {
-            crate::kernel::log::error("memory", &format!("a forgotten fact's cached scene was not erased: {e}"));
-        }
         self.client().discard(self.place(), &cleared.asset_name()).await?;
         self.write(&cleared).await;
         if turns.first().is_some_and(|first| first.id == turn_id) {
@@ -72,16 +73,14 @@ impl Memory {
         Ok(true)
     }
 
-    /// Erase every kept version of the scene cached under exactly this question (its words are
-    /// in it: DESK-ERASE-002). Matched by the question's key, never by words. Not skipped for
-    /// questions `cacheable` refuses today: an older version may have kept them.
-    async fn drop_scene(&self, question: &str) -> Result<()> {
-        let k = super::scene_cache::key(question);
-        let prefix = super::scene_cache::asset_prefix(&k);
-        for (name, _) in super::relocate::assets(self.client(), self.place()).await?.into_iter().filter(|(n, _)| n.starts_with(&prefix)) {
+    /// Erase every scene in the scene cache (DESK-ERASE-002): a lesson can quote a forgotten
+    /// fact under any question's key, so none is kept. Hot memory forgets them first, so a failed
+    /// discard can't serve a stale scene from memory.
+    async fn drop_scenes(&self) -> Result<()> {
+        super::hot::apply(self.hot_key(), super::hot::HotChange::DropScenes);
+        for (name, _) in super::relocate::assets(self.client(), self.place()).await?.into_iter().filter(|(n, _)| n.starts_with(super::scene_cache::SCENE_PREFIX)) {
             self.client().discard(self.place(), &name).await?;
         }
-        super::hot::apply(self.hot_key(), super::hot::HotChange::DropScene(k));
         Ok(())
     }
 }
@@ -171,11 +170,11 @@ mod tests {
         assert!(memory.facts().await.unwrap().0.iter().all(|f| !f.text.contains("Maya")), "the fact is gone");
     }
 
-    /// DESK-ERASE-002 on a real node: a scene cached under the question that taught a fact (as
-    /// before 0.34 a lesson-shaped question could be) is erased with the turn; another scene stays.
+    /// DESK-ERASE-002 on a real node: forgetting a fact erases the scene cached under the question
+    /// that taught it and every other kept scene (a lesson may quote any fact it was given).
     #[tokio::test]
     #[ignore]
-    async fn live_forgetting_a_fact_erases_the_scene_kept_under_its_question() {
+    async fn live_forgetting_a_fact_erases_every_kept_scene() {
         use super::super::scene_cache::CachedScene;
         let loc = node::locate(&dirs::home_dir().unwrap().join(".dkg")).expect("a DKG node in ~/.dkg");
         let client = DkgClient::new(&loc);
@@ -205,6 +204,6 @@ mod tests {
         assert!(memory.cached_scene(asked).await.unwrap().is_none(), "hot memory forgot it at once");
         hot::clear();
         assert!(memory.cached_scene(asked).await.unwrap().is_none(), "and it is gone from the node");
-        assert!(memory.cached_scene(other_q).await.unwrap().is_some(), "another question's scene stays");
+        assert!(memory.cached_scene(other_q).await.unwrap().is_none(), "every kept lesson goes: any may quote the fact");
     }
 }

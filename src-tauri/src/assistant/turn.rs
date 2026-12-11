@@ -248,12 +248,16 @@ pub(super) async fn turn(app: &AppHandle, memory: &Memory, state: &AppState, kee
     // What the abilities show (a draft, a video, an agenda) follows the mind's own panels.
     panels.extend(outcomes.iter().flat_map(|o| o.panels.iter().cloned()));
     // A fresh visual answer is kept under its question; a lesson's cards are prepared next.
-    if !answer.cached && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, !thought.remember.is_empty() || !forget.is_empty()) {
+    let taught_or_forgot = !thought.remember.is_empty() || !forget.is_empty();
+    if !answer.cached && thought.corrections.is_empty() && ctx.attached.is_none() && ctx.visual && !ctx.may_act && crate::brain::styles::get(&ctx.style).id == crate::brain::styles::DEFAULT && thought.core_panels.is_empty() && outcomes.is_empty() && crate::memory::scene_cache::keeps_scene(said, taught_or_forgot) {
         if let Some(scene) = CachedScene::new(said, &reply, &panels) {
             later.add(&scene, "scene");
         }
     }
-    super::prefetch::spawn(app, keeper, identity, recall.facts.clone(), &panels);
+    // A turn that taught or forgot a fact prepares no cards: they would be kept with its words.
+    if !taught_or_forgot {
+        super::prefetch::spawn(app, keeper, identity, recall.facts.clone(), &panels);
+    }
     // The scene is kept with the turn, so reopening the chat brings its panels back.
     // A turn whose course changed keeps the corrections with the person's words.
     let turn = Turn::new(&stored_said, &reply, &mind.id, &at, &chat).with_panels(&panels).with_mode(&mode_used);

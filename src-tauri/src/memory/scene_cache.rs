@@ -42,9 +42,12 @@ pub fn keeps_scene(question: &str, taught_or_forgot: bool) -> bool {
     !taught_or_forgot && cacheable(question)
 }
 
+/// The asset-name prefix every kept scene starts with (what a forget erases).
+pub const SCENE_PREFIX: &str = "desk-scene-";
+
 /// The asset-name prefix of every kept version of the scene under `key` (`CachedScene::asset_name`).
 pub fn asset_prefix(key: &str) -> String {
-    format!("desk-scene-{key}-")
+    format!("{SCENE_PREFIX}{key}-")
 }
 
 /// The follow-up the window sends when a card is clicked (`focusQuestion(cardWhat(..))` in
