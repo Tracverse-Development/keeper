@@ -8,7 +8,9 @@ on GitHub. Fix numbers (FIX-0026) point to `FIXLOG.md`, which holds the cause an
 Versions follow `major.minor.patch`: a new minor for new abilities, a patch for fixes and small
 refinements.
 
-## [Unreleased]
+## [0.24.0] - 2026-12-11
+
+Your keeper can change your Google Calendar, one approved change at a time.
 
 ### Added
 - **Add, move and delete Google Calendar events, each one approved by you.** In Assistant mode
