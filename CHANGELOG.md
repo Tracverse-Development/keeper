@@ -18,6 +18,7 @@ refinements.
 - **Moving a repeating reminder moves just that one time.** "Move it to 3" on a daily or weekly reminder used to stop the whole series when you moved it before it was due; now the series carries on at its usual time, as in a calendar (FIX-0097).
 - **Moving a reminder to the time it's already set for no longer cancels it.** Keeper now says it's already set for then (FIX-0100).
 - **When Claude can't answer, Keeper says why.** If Claude Code is signed out, out of usage or busy, Keeper no longer repeats Claude's error message as its answer: the built-in mind answers instead, and the note under it says what happened and what to do (FIX-0099). The same now holds for Codex, Gemini, Hermes and Ollama: no error codes, paths or web addresses, just what went wrong and how to fix it, such as "Ollama isn't running on this Mac" (FIX-0101).
+- **"Cancel it" means gone.** After cancelling a reminder, "move it to 3" no longer sets it again or says it is already set: Keeper says there is no reminder to move, and a cancelled reminder is never brought up at the next start (FIX-0102).
 
 ## [0.33.0] - 2026-12-11
 
