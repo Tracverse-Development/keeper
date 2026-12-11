@@ -206,16 +206,29 @@ pub async fn move_to(state: &AppState, input: &serde_json::Value) -> Result<Stri
     let hour = input["hour"].as_u64().and_then(|h| u32::try_from(h).ok()).unwrap_or(99);
     let minute = input["minute"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
     let Some(at) = next_at(hour, minute, input["half"].as_str(), now.with_timezone(&chrono::Local)) else { return Ok("That isn't a time I can set.".into()) };
-    // The old time must not fire: off the clock first, then out of memory, unless it went off
-    // in the meantime (then it stays as history). Moving skips this one time and never ends a
-    // repeating reminder's series the way a cancel does.
-    if still_set && state.reminders.skip(&reminder.id) == super::clock::Cancelled::Before {
+    // Moving moves this one time; a repeating reminder's series carries on, as in a calendar
+    // (DEC: DESK-REMIND-MOVE-001). The old time must not fire: off the clock first, then out of
+    // memory, unless it went off in the meantime (then it stays as history, and the firing
+    // brings its series round as usual).
+    let skipped = if still_set { Some(state.reminders.skip(&reminder.id)) } else { None };
+    if skipped == Some(super::clock::Cancelled::Before) {
         if let Ok(memory) = state.memory_for(&state.keeper_or_active(&reminder.keeper)?) {
             let _ = memory.client().discard(memory.place(), &reminder.asset_name()).await;
         }
     }
+    if move_writes_next_time(skipped) {
+        // It will never fire now, so nothing else brings its next time round.
+        come_round(state, &reminder).await;
+    }
     again_at(state, &reminder, at.with_timezone(&chrono::Utc)).await?;
     Ok(format!("Moved. I'll remind you to {} {}.", reminder.text.trim_end_matches('.'), crate::sdk::agenda::when_words(at.with_timezone(&chrono::Utc), now)))
+}
+
+/// Whether a move writes the series' next time itself: only when it stopped the old time before
+/// it fired (`skip` said Before). When the old time already went off (`AlreadyWent`) or had gone
+/// off before the move (`None`: it was not still set), its firing brings the next time round.
+fn move_writes_next_time(skipped: Option<super::clock::Cancelled>) -> bool {
+    skipped == Some(super::clock::Cancelled::Before)
 }
 
 /// "move it to tomorrow", "push that to tomorrow morning": the reminder that went off, at 9 tomorrow.
@@ -285,6 +298,34 @@ pub async fn reminder_cancel(state: State<'_, AppState>, keeper: Option<String>,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // DESK-REMIND-MOVE-001: moving a repeating reminder moves that one time; the series carries
+    // on, written exactly once, whether the move came before it was due or while it was firing.
+    #[test]
+    fn clock_moving_a_repeating_reminder_keeps_its_series_before_due_and_while_firing() {
+        use super::super::{clock::Cancelled, marks::Marks};
+        let now = time::now();
+        let daily = Reminder::new("stretch", &time::iso(now + Duration::hours(2)), &time::iso(now)).repeating("daily", "k");
+        let next = next_after(&daily, now).unwrap();
+        assert_eq!(next, time::parse_iso(&daily.due_at).unwrap() + Duration::days(1), "the series' next time is tomorrow's");
+
+        // Before it is due: the old time never fires, so the move writes the next time itself.
+        let mut before = Marks::default();
+        let skipped = before.skip(&daily.id);
+        assert_eq!(skipped, Cancelled::Before);
+        assert!(!before.claim("k", &daily.id), "the old time does not fire");
+        assert!(move_writes_next_time(Some(skipped)), "so the move brings the series round");
+        assert!(!before.is_cancelled("k", &daily.id), "and nothing stops come_round");
+
+        // While it is firing: the firing brings the series round; the move must not do it twice.
+        let mut firing = Marks::default();
+        assert!(firing.claim("k", &daily.id));
+        let skipped = firing.skip(&daily.id);
+        assert_eq!(skipped, Cancelled::AlreadyWent);
+        assert!(!move_writes_next_time(Some(skipped)), "the firing's come_round writes it, once");
+        assert!(!firing.is_cancelled("k", &daily.id), "and come_round is not stopped by the move");
+        assert!(!move_writes_next_time(None), "gone off before the move: its come_round already ran");
+    }
 
     #[test]
     fn missed_reminders_are_said_in_one_line_and_a_repeating_one_comes_back_once() {

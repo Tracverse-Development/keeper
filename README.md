@@ -39,7 +39,7 @@ npm run check        # typecheck + tests (Rust and TypeScript, including structu
 bash scripts/check.sh  # everything npm run check does, plus the release scripts' own tests
 ```
 
-Releases (maintainers): `bash scripts/release.sh` runs the release gates, then tags and pushes the version. Then `bash scripts/release-mac.sh` on the build Mac builds, signs and publishes the Mac builds. Nothing is built on GitHub ([docs/RELEASING.md](docs/RELEASING.md)).
+Releases (maintainers): `bash scripts/release.sh` runs the release gates, then tags and pushes the version. Then `bash scripts/release-mac.sh` on the build Mac builds, signs and publishes the Mac builds. No release is built on GitHub: its workflow only runs the checks, on Linux ([docs/RELEASING.md](docs/RELEASING.md)).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the module map and [docs/SECURITY_LOG.md](docs/SECURITY_LOG.md) for the security design.
 

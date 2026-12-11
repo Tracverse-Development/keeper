@@ -1,6 +1,8 @@
 """README.md and scripts/release.sh never promise a build that does not happen (loop node N12);
 run by scripts/check.sh. The README said CI builds, signs and publishes every platform and offered
-Windows and Linux downloads; nothing is built on GitHub and only Mac builds are released."""
+Windows and Linux downloads; no release is built on GitHub (its workflow only runs the checks on
+Linux) and only Mac builds are released. The claim is held to the workflows themselves, and a
+reworded promise (a workflow that "produces" installers, a Windows download) is caught too."""
 import re
 import unittest
 from pathlib import Path
@@ -12,9 +14,16 @@ FORBIDDEN = [
     re.compile(r'\bCI\b[^.]{0,40}\b(builds?|signs?|publish)', re.I),
     re.compile(r'GitHub (Actions|runners?)?[^.]{0,20}\b(builds?|publish)', re.I),
     re.compile(r'\.(exe|msi|AppImage|deb)\b'),
+    re.compile(r'\b(workflows?|Actions|pipeline)\b[^.]{0,40}\b(builds?|signs?|publish\w*|releases?|produces?|uploads?|packages?)\b', re.I),
+    re.compile(r'\b(Windows|Linux)\b[^.]{0,40}\b(downloads?|installers?|setup)\b', re.I),
+    re.compile(r'\bautomatic(ally)? (built|signed|published|released)', re.I),
+    # GitHub does compile and test Keeper on Linux: "nothing is built" there is untrue too.
+    re.compile(r'nothing (is )?built on GitHub|nothing builds on GitHub', re.I),
 ]
-#: The same sentence may say so when it says it does not happen yet.
-ALLOWED = re.compile(r'not (built|published) yet|nothing (is )?built on GitHub|nothing builds on GitHub', re.I)
+#: The same sentence may say so only when it says it does NOT happen.
+ALLOWED = re.compile(r'not (built|published) yet|no release is built on GitHub|only runs the checks', re.I)
+#: What a workflow would hold if GitHub did build, sign or publish a release.
+RELEASE_STEPS = re.compile(r'tauri-action|gh release|action-gh-release|upload-artifact|codesign|notarytool|tauri build', re.I)
 
 
 def sentences(text):
@@ -35,7 +44,24 @@ class ReleaseClaimsTest(unittest.TestCase):
         old = ('Releases (maintainers): `bash scripts/release.sh` tags the version and CI builds, signs and publishes every platform. '
                'On Windows run the `-setup.exe` (or the `.msi`); on Linux use the `.AppImage` or install the `.deb`.')
         self.assertEqual(len(false_claims(old)), 2)
-        self.assertEqual(false_claims('Windows and Linux builds are not built yet. Nothing is built on GitHub. CI runs the checks on Linux.'), [])
+        self.assertEqual(false_claims('Windows and Linux builds are not built yet. No release is built on GitHub: its workflow only runs the checks, on Linux. CI runs the checks on Linux.'), [])
+
+    def test_reworded_promises_are_caught(self):
+        for claim in ['The GitHub workflow produces the installers for every platform.',
+                      'Our pipeline signs and uploads each version.',
+                      'Windows users can grab the download from the releases page.',
+                      'Each version is automatically published.',
+                      'Nothing is built on GitHub.']:
+            with self.subTest(claim=claim):
+                self.assertEqual(len(false_claims(claim)), 1, claim)
+
+    def test_github_really_builds_no_release(self):
+        """The README says no release is built on GitHub: hold that to every workflow file."""
+        workflows = sorted((ROOT / '.github' / 'workflows').glob('*.y*ml'))
+        self.assertTrue(workflows, 'the check workflow is read')
+        for wf in workflows:
+            with self.subTest(workflow=wf.name):
+                self.assertEqual(RELEASE_STEPS.findall(wf.read_text()), [], f'{wf.name} builds, signs or publishes a release: correct the README first')
 
     def test_both_files_are_read(self):
         for name in READ:

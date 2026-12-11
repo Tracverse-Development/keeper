@@ -777,3 +777,19 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Guard:** `marks.rs` and `clock.rs` tests named `clock_*` (run by the loop verifier's `clock` filter): a cancel and a fire never both win, in both orders and by slot; 300 rounds of two racing threads, it fired exactly when the cancel was told it went; a moved reminder skips its time but keeps its series; a cancelled repeating reminder is reported as cancelled to `come_round`. The racing-thread test releases both threads at a barrier and alternates spawn order.
 - **Evidence:** cargo test reminders clock 27 passed; scripts/check.sh in the commit.
 
+### FIX-0097 — Moving a repeating reminder before it was due ended its series (2026-12-11)
+- **Area:** Reminders (`sdk/packs/reminders/actions.rs` `move_to`; KNOWN_ISSUES DESK-REMIND-MOVE-001)
+- **Symptom:** "move it to 3" on a daily reminder not yet due: the moved copy is a one-off and the old time never fired, so `come_round` never wrote tomorrow's; the daily reminder silently stopped.
+- **Root cause:** a repeating reminder's next time is written only by its firing (`come_round` after `on_due`); a move that stops the firing stopped the series with it.
+- **Fix:** decided by the manager: moving moves that one time and the series carries on, as in a calendar (changing the series is editing the series). `move_to` calls `come_round` itself when its `skip` stopped the old time before it fired (`move_writes_next_time`); when the old time already went off, the firing's `come_round` writes it, so it is written exactly once.
+- **Guard:** `actions.rs` test `clock_moving_a_repeating_reminder_keeps_its_series_before_due_and_while_firing` (run by the loop verifier's `clock` filter): before due, while firing, and already gone off.
+- **Evidence:** cargo test reminders clock; scripts/check.sh in the commit.
+
+### FIX-0098 — The README and release script said "nothing is built on GitHub" while GitHub compiles and tests Keeper; the claims guard missed reworded promises (2026-12-11)
+- **Area:** README.md, scripts/release.sh, scripts/release-mac.sh, docs/RELEASING.md, scripts/bench/test_release_claims.py (loop gaps G28.2, G28.3; follows FIX-0095)
+- **Symptom:** "Nothing is built on GitHub" beside a check workflow that compiles and tests Keeper on Linux; and the guard caught only "CI builds…" and Windows/Linux file names, so "the workflow produces the installers" or "Windows users can grab the download" would pass.
+- **Root cause:** the guard matched a few phrasings, and its allow-list let any sentence containing "nothing is built on GitHub" through; nothing held the claim to the workflow files.
+- **Fix:** the wording is "No release is built on GitHub: its workflow only runs the checks, on Linux" in all four files. The guard forbids workflow/pipeline/Actions build, sign, publish, release, produce, upload or package claims, Windows/Linux downloads, installers or setup, "automatically published", and the old "nothing is built" wording; the allow-list is only the negative statements; a new test fails if any `.github/workflows` file holds a release step (tauri-action, gh release, upload-artifact, codesign, notarytool, tauri build).
+- **Guard:** `test_release_claims.py`: 5 reworded promises each caught; the workflow test (mutation: adding `npx tauri build` to check.yml fails it; restoring the old README sentence fails the README test).
+- **Evidence:** python3 -m unittest test_release_claims OK (6 tests); scripts/check.sh exit 0.
+

@@ -5,7 +5,7 @@ Keeper updates itself from this repository's GitHub releases: every installed co
 (`plugins.updater.endpoints` in `src-tauri/tauri.conf.json`) and installs only bundles signed with the
 updater key whose public half is `plugins.updater.pubkey`.
 
-## Release a version (in-house: nothing is built on GitHub's runners)
+## Release a version (in-house: no release is built on GitHub's runners, which only run the checks)
 
 Founder, 2026-11-25: every build and test runs in-house (this Mac, the tart VMs, DigitalOcean
 droplets); GitHub CI runs only the basic Linux checks on push (`.github/workflows/check.yml`).

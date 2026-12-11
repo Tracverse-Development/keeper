@@ -49,7 +49,7 @@ for target in aarch64-apple-darwin x86_64-apple-darwin; do
   echo "darwin-$arch $label" >> "$out/platforms.txt"
 done
 
-# The draft for this tag: this script makes it (nothing is built on GitHub's runners any more).
+# The draft for this tag: this script makes it (no release is built on GitHub's runners any more).
 if ! gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
   gh release create "$tag" -R "$repo" --draft --verify-tag --title "Keeper $version" --notes-file "$out/notes.md" >/dev/null
   echo "created the $tag draft"

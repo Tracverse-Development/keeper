@@ -6,7 +6,7 @@
 #     The default: checks the working tree is clean and committed, that tauri.conf.json, package.json
 #     and Cargo.toml carry the same version and the commit is on origin/main; runs the gates (the
 #     changelog entry, scripts/proof.sh, scripts/bench/smoke.sh and its real-mind run); then tags
-#     vX.Y.Z and pushes the tag. Nothing builds on GitHub: scripts/release-mac.sh, run next on the
+#     vX.Y.Z and pushes the tag. No release is built on GitHub: scripts/release-mac.sh, run next on the
 #     build Mac, builds both Macs, signs and publishes. Bumps nothing: raise the version in all three
 #     files and commit first.
 #
@@ -55,7 +55,7 @@ if [ "${LOCAL:-}" != "1" ]; then
   echo "Tagging Keeper $version at $(git rev-parse --short HEAD) and pushing $tag (scripts/release-mac.sh builds and publishes it)"
   git tag -a "$tag" -m "Keeper $tag"
   git push origin "$tag"
-  echo "Next, on the build Mac with $tag checked out: bash scripts/release-mac.sh (nothing builds on GitHub)"
+  echo "Next, on the build Mac with $tag checked out: bash scripts/release-mac.sh (no release is built on GitHub)"
   exit 0
 fi
 
