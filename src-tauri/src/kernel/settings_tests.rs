@@ -45,3 +45,65 @@ fn connectors_are_off_in_an_older_file_and_left_out_when_none() {
     let on: Settings = serde_json::from_str(r#"{"connectors": ["google-calendar"]}"#).unwrap();
     assert_eq!(on.connectors, ["google-calendar"]);
 }
+
+// FIX-0092: a settings file that can't be read is kept aside, never overwritten; a missing one is
+// a first run. Each test has its own folder (no KEEPER_HOME).
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("keeper-settings-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn aside_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(super::SET_ASIDE_PREFIX)).collect()
+}
+
+#[test]
+fn a_missing_file_is_a_first_run_and_nothing_is_set_aside() {
+    let dir = scratch("missing");
+    let s = Settings::load_from(&dir.join("settings.json"));
+    assert!(!s.setup_complete);
+    assert!(aside_in(&dir).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_damaged_file_is_kept_aside_with_every_byte() {
+    for (name, bytes) in [("garbage", &b"{not json"[..]), ("empty", &b""[..]), ("wrong-type", &br#"{"setupComplete":true,"wakeWord":"yes","keepers":[{"name":"Maya"}]}"#[..])] {
+        let dir = scratch(name);
+        let file = dir.join("settings.json");
+        std::fs::write(&file, bytes).unwrap();
+        let s = Settings::load_from(&file);
+        assert!(!s.setup_complete, "{name}: defaults");
+        assert!(!file.exists(), "{name}: moved, so a save can't overwrite it");
+        let aside = aside_in(&dir);
+        assert_eq!(aside.len(), 1, "{name}");
+        assert_eq!(std::fs::read(&aside[0]).unwrap(), bytes, "{name}: kept whole");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn unknown_and_missing_fields_still_load() {
+    let dir = scratch("newer");
+    let file = dir.join("settings.json");
+    std::fs::write(&file, br#"{"setupComplete":true,"aFieldFromANewerKeeper":1}"#).unwrap();
+    assert!(Settings::load_from(&file).setup_complete);
+    assert!(file.exists() && aside_in(&dir).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_private_file_is_owner_only_from_the_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("private");
+    let file = dir.join("nested").join("x.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file.with_extension("tmp"), b"left by a crash").unwrap();
+    crate::kernel::paths::write_private(&file, b"{}").unwrap();
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::read(&file).unwrap(), b"{}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

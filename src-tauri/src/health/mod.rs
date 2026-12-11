@@ -6,6 +6,7 @@
 //! - this keeper's memory can be read             (the same read a turn makes)
 //! - nothing is waiting to be written             → send it now
 //! - no forget still owes an erase on the node    → finish it now
+//! - the settings could be read                   (else: kept aside, said here)
 //! - the keeper's mind is ready                   → sign in (Claude Code)
 //! - the voice helper is in place
 //! - the calendar may be read                     → ask for it
@@ -101,6 +102,14 @@ fn owed_erase_check(keepers: &[String]) -> Option<Check> {
     Some(check("erase", "Forgetting", Level::Warn, format!("Something you asked {names} to forget is still on the memory node, which couldn't be reached then. It is never shown. Finish now erases it; otherwise Keeper finishes it the next time it loads that memory from the node."), Some("Finish now")))
 }
 
+/// Says when Keeper's settings couldn't be read and it started fresh, so setup appearing again is
+/// explained, and where the old file is kept (FIX-0092). None when nothing was ever set aside.
+fn settings_set_aside(newest: Option<&str>) -> Option<Check> {
+    let name = newest?;
+    let when = name.strip_prefix(crate::kernel::settings::SET_ASIDE_PREFIX).and_then(|stamp| chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok()).map(|t| format!(" on {}", t.format("%-d %B %Y")));
+    Some(check("settings", "Settings", Level::Warn, format!("Keeper couldn't read its settings{}, so it started fresh. The old file is kept in Keeper's folder as {name}, so nothing in it is lost.", when.unwrap_or_default()), None))
+}
+
 async fn mind(state: &AppState) -> Check {
     let Ok(keeper) = state.active_keeper() else { return check("mind", "The keeper's mind", Level::Bad, "No keeper is set up yet.", None) };
     if keeper.brain == "reflex" {
@@ -148,6 +157,7 @@ pub async fn all(app: &AppHandle, state: &AppState) -> Vec<Check> {
     let mut out = node_and_memory(state).await;
     out.push(waiting());
     out.extend(owed_erase_check(&owing_erase(state).into_iter().map(|k| k.name).collect::<Vec<_>>()));
+    out.extend(settings_set_aside(crate::kernel::settings::set_aside_files().first().map(String::as_str)));
     out.push(mind(state).await);
     out.push(voice());
     out.extend(calendar(app).await);
@@ -258,6 +268,16 @@ mod tests {
         assert_eq!(summary(&of(&[Level::Bad, Level::Warn])), "1 thing is not working.");
         assert_eq!(summary(&of(&[Level::Bad, Level::Bad])), "2 things are not working.");
         assert_eq!(summary(&[]), "Everything is working.");
+    }
+
+    // FIX-0092: settings kept aside are told, with when and where; none kept says nothing.
+    #[test]
+    fn settings_kept_aside_are_told() {
+        assert!(settings_set_aside(None).is_none());
+        let c = settings_set_aside(Some("settings.json.bad-20261211-131500")).expect("told");
+        assert_eq!((c.id, c.level, c.fix), ("settings", Level::Warn, None));
+        assert!(c.detail.starts_with("Keeper couldn't read its settings on 11 December 2026, so it started fresh."), "{}", c.detail);
+        assert!(c.detail.contains("as settings.json.bad-20261211-131500"), "{}", c.detail);
     }
 
     // FIX-0089: an erase the node still owes is told, with a fix; nothing owed says nothing.

@@ -10,6 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use super::paths;
 
+#[path = "settings_aside.rs"]
+mod aside;
+use aside::set_aside;
+pub use aside::{set_aside_files, SET_ASIDE_PREFIX};
+
 /// Which voice speaks the replies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -314,9 +319,26 @@ impl Settings {
         s
     }
 
-    /// Read the settings; a missing or unreadable file means first run (defaults).
+    /// Read the settings; a missing file means first run (defaults).
     pub fn load() -> Settings {
-        let mut s: Settings = std::fs::read(paths::settings_file()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+        Self::load_from(&paths::settings_file())
+    }
+
+    /// Read the settings at `path`. A file that exists but can't be read (damaged, hand-edited,
+    /// from a version that wrote a field differently) is moved aside to `settings.json.bad-<time>`
+    /// and logged before defaults are used: otherwise the first change saved the defaults over it
+    /// and every keeper was lost without a word (FIX-0092). Missing and unknown fields are fine.
+    fn load_from(path: &std::path::Path) -> Settings {
+        let mut s = match std::fs::read(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+            read => match read.map_err(|e| e.to_string()).and_then(|bytes| serde_json::from_slice::<Settings>(&bytes).map_err(|e| e.to_string())) {
+                Ok(s) => s,
+                Err(why) => {
+                    set_aside(path, &why);
+                    Settings::default()
+                }
+            },
+        };
         s.migrate();
         s
     }
