@@ -16,6 +16,8 @@ refinements.
 ### Fixed
 - **A reminder you cancel just as it comes due stays cancelled.** It could still go off if the cancel landed at that moment; and if it had already gone off, Keeper now says so instead of "I won't remind you". A repeating reminder cancelled while it is being said no longer comes round again, and moving one as it goes off no longer leaves the old time set too (FIX-0096).
 - **Moving a repeating reminder moves just that one time.** "Move it to 3" on a daily or weekly reminder used to stop the whole series when you moved it before it was due; now the series carries on at its usual time, as in a calendar (FIX-0097).
+- **Moving a reminder to the time it's already set for no longer cancels it.** Keeper now says it's already set for then (FIX-0100).
+- **When Claude can't answer, Keeper says why.** If Claude Code is signed out, out of usage or busy, Keeper no longer repeats Claude's error message as its answer: the built-in mind answers instead, and the note under it says what happened and what to do (FIX-0099).
 
 ## [0.33.0] - 2026-12-11
 
