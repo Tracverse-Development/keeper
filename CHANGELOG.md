@@ -11,6 +11,7 @@ refinements.
 ## [0.33.0] - 2026-12-11
 
 ### Fixed
+- The release check no longer runs its live test on a computer too busy to answer in time, and says how busy the computer was when a step times out (FIX-0085).
 - **Clearer words when macOS stands in the way.** If you said no when macOS asked whether Keeper may control an app, Keeper now names the app and where to switch it on; if macOS's question went unanswered (it can hide behind other windows), Keeper says so and asks you to answer it. Setup now also asks about Notes, so "make a note" works straight away (FIX-0082).
 
 ### Security

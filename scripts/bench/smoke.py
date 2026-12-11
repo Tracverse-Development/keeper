@@ -13,6 +13,8 @@ Exit 1 on the first reply that is not what the feature should say.
 import json, re, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
+from load import note
+
 HOME = Path(sys.argv[1])
 # What must never appear in a reply: an error shown as an answer.
 BROKEN = ('memory node', "couldn't read", 'did not answer', 'something went wrong', 'not answering')
@@ -86,7 +88,7 @@ def hear(base, token, text, path):
     try:
         urllib.request.urlopen(req, timeout=WINDOW_SEND_SECONDS)
     except OSError as e:
-        print(f'      the window did not take {text!r} in {WINDOW_SEND_SECONDS} s ({e})')
+        print(f'      the window did not take {text!r} in {WINDOW_SEND_SECONDS} s ({e}){note()}')
         return []
     started, last_change, seen = time.time(), time.time(), 0
     while time.time() - started < 150:
@@ -117,7 +119,7 @@ def speech(base, token, with_mind):
         for s in twice:
             print(f'      said twice: {s!r}')
         if not lines:
-            print('      nothing was said')
+            print(f'      nothing was said{note()}')
         failed += 0 if ok else 1
     return failed, len(steps)
 
@@ -142,6 +144,8 @@ def main():
     # sealed.mjs bounds and names each of its own steps; this limit only catches a stuck node process.
     sealed = subprocess.run(['node', str(Path(__file__).with_name('sealed.mjs')), link], capture_output=True, text=True, timeout=300)
     print(sealed.stdout.rstrip() or sealed.stderr.rstrip())
+    if sealed.returncode:
+        print(f'      (the sealed link failed{note()})')
     failed += 1 if sealed.returncode else 0
     steps = [(s, w, (), p) for s, w, p in STEPS] if sys.argv[2:3] != ['model'] else MODEL_STEPS
     for said, want, never, proves in steps:
@@ -149,7 +153,7 @@ def main():
         try:
             r = turn(base, token, said, chat)
         except Exception as e:  # the app refused or died: that is a failure, not a skip
-            print(f'FAIL  {said!r}: no reply ({e})')
+            print(f'FAIL  {said!r}: no reply ({e}){note()}')
             failed += 1
             break
         chat = r.get('chat') or chat

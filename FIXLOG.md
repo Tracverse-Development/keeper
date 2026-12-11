@@ -676,3 +676,11 @@ Append-only memory of every solved bug: root cause and guard. Format:
 - **Fix:** the test schedules 2 s ahead (still ahead after rounding) and waits up to 8 s.
 - **Guard:** `a_due_time_is_written_in_whole_seconds` pins the rounding; the fixed test itself; full Rust suite run 5 times in a row without a failure.
 - **Lesson:** a test's "soon" must be further ahead than the precision the value is stored in.
+
+### FIX-0085 — The release gate blamed Keeper for a busy computer, and hid why a test failed (2026-12-11)
+- **Area:** Release gate (`scripts/bench/load.py`, `scripts/bench/test_load.py`, `scripts/bench/smoke.sh`, `scripts/bench/smoke.py`, `scripts/check.sh`)
+- **Symptom:** the 0.33.0 live smoke failed three times at three different steps ("no reply (timed out)") with the Mac's load average at 48-68 on 10 cores; nothing said the computer was the cause (loop gap G18.2). And `scripts/check.sh` printed a red Rust test's name but dropped its `left:`/`right:` lines, which let a test fault be misread as slowness once (FIX-0084, G18.3).
+- **Root cause:** no check of machine load anywhere in the gate; check.sh's failure filter (`grep "panicked at|…"`) kept only the first line of a panic.
+- **Fix:** `load.py`: `judge(load1, cores, allow)` refuses above 2 x cores (KEEPER_ALLOW_LOAD=1 runs anyway) and `note()` gives " (load average now X, N cores)"; smoke.sh refuses to start on a busy computer; every timeout smoke.py reports (window send, nothing said, the sealed link, no reply) ends with the load at that moment. check.sh prints each failing Rust test's whole message block and the failures list, widens the window tests' failure output, and runs `scripts/bench/test_*.py`.
+- **Guard:** `scripts/bench/test_load.py` (4 tests, run by check.sh); a deliberately red `assert_eq!(1 + 1, 3)` run once through check.sh showed `left: 2` / `right: 3` (then removed).
+- **Evidence:** `python3 load.py` at load 43.1 refused with the message; check.sh exit 0.

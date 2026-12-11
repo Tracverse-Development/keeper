@@ -9,6 +9,8 @@
 #                                      long answer and a lesson (no sentence twice). In the release gate.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+# On a busy computer every step times out for the computer, not for Keeper (G18.2).
+python3 "$root/scripts/bench/load.py"
 home="$root/misc/smoke-home"
 rm -rf "$home" && mkdir -p "$home"
 today="$(date +%Y-%m-%d)"
