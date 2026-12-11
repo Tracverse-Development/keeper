@@ -212,7 +212,13 @@ mod tests {
             clock.schedule(Reminder::new("stretch", &soon, &time::now_iso()).repeating("", keeper));
         }
         assert_eq!(clock.forget_keeper("keeper-a"), 1);
-        tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+        // Wait for the other keeper's reminder (a busy test run can be late), then a little more
+        // so a wrongly kept one of keeper-a's would have fired too (DESK-CHECK-FLAKE-001).
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while fired.lock().unwrap().is_empty() && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         // The same words at the same time in two keepers (one id): forgetting one stops only its own.
         assert_eq!(*fired.lock().unwrap(), ["keeper-b"], "only the other keeper's reminder went off");
         assert_eq!(clock.last_fired().map(|r| r.keeper), Some("keeper-b".into()));
