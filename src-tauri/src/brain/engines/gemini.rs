@@ -28,7 +28,21 @@ pub struct Launch {
 /// The launch for `ctx`: a talking turn wraps `gemini` in the OS sandbox `runner` with the fence's
 /// profile (none on this computer: refused), switches Gemini's own sandbox off (one cannot start
 /// inside another) and asks for its read-only `plan` mode.
-pub fn launch(ctx: &Context, model: &str, gemini: &Path, fence: &Fence, runner: Option<&Path>) -> Result<Launch> {
+/// The folders Gemini keeps its own state in, the only places outside its workspace a talking
+/// turn may write (G16.2; from Gemini CLI 0.73's own sandbox profiles): its home `.gemini`
+/// (`GEMINI_CLI_HOME` moves the home it sits in), `~/.cache`, `~/.npm`, this user's temporary
+/// folder and the cache folder beside it (`…/T` → `…/C`), and the devices (`/dev`).
+pub fn state_folders(home: &Path, gemini_home: Option<&Path>, temp: &Path) -> Vec<PathBuf> {
+    let mut all = vec![gemini_home.unwrap_or(home).join(".gemini"), home.join(".cache"), home.join(".npm"), temp.to_path_buf(), PathBuf::from("/dev")];
+    if temp.file_name().is_some_and(|n| n == "T") {
+        if let Some(parent) = temp.parent() {
+            all.push(parent.join("C"));
+        }
+    }
+    all
+}
+
+pub fn launch(ctx: &Context, model: &str, gemini: &Path, fence: &Fence, writable: &[PathBuf], runner: Option<&Path>) -> Result<Launch> {
     let mut args = vec!["-p".to_string(), prompt::system(ctx)];
     if !model.is_empty() {
         args.extend(["-m".to_string(), model.to_string()]);
@@ -41,7 +55,7 @@ pub fn launch(ctx: &Context, model: &str, gemini: &Path, fence: &Fence, runner: 
         return Err(DeskError::Brain(NO_FENCE.into()));
     };
     args.extend(["--approval-mode".to_string(), "plan".to_string()]);
-    let mut wrapped = vec!["-p".to_string(), fence.seatbelt_profile(), gemini.display().to_string()];
+    let mut wrapped = vec!["-p".to_string(), fence.seatbelt_profile(writable), gemini.display().to_string()];
     wrapped.extend(args);
     Ok(Launch { program: runner.to_path_buf(), args: wrapped, env: vec![("GEMINI_SANDBOX", "false".into())] })
 }
@@ -50,7 +64,10 @@ pub async fn think(ctx: &Context, model: &str) -> Result<Thought> {
     let program = cli::program("gemini").ok_or_else(|| DeskError::Brain("The Gemini CLI is not installed".into()))?;
     let cwd = cli::workdir(ctx.may_act);
     let runner = crate::platform::sandbox_runner();
-    let run = launch(ctx, model, &program, &Fence::here(&cwd), runner.as_deref())?;
+    let home = dirs::home_dir().unwrap_or_default();
+    let gemini_home = std::env::var_os("GEMINI_CLI_HOME").map(PathBuf::from);
+    let writable = state_folders(&home, gemini_home.as_deref(), &std::env::temp_dir());
+    let run = launch(ctx, model, &program, &Fence::here(&cwd), &writable, runner.as_deref())?;
     let timeout = if ctx.may_act { ACT_TIMEOUT } else { CHAT_TIMEOUT };
     let env: Vec<(&str, String)> = run.env.iter().map(|(k, v)| (*k, v.clone())).collect();
     let child = cli::spawn_with(&run.program, &run.args, &cwd, false, &env)?;
@@ -78,10 +95,10 @@ mod tests {
     #[test]
     fn a_talking_turn_runs_gemini_inside_the_fence() {
         let gemini = Path::new("/opt/bin/gemini");
-        let run = launch(&ctx(false), "m1", gemini, &fence(), Some(Path::new("/os/sandbox"))).unwrap();
+        let run = launch(&ctx(false), "m1", gemini, &fence(), &[PathBuf::from("/h/.gemini")], Some(Path::new("/os/sandbox"))).unwrap();
         assert_eq!(run.program, PathBuf::from("/os/sandbox"));
         assert_eq!(run.args[0], "-p");
-        assert_eq!(run.args[1], fence().seatbelt_profile());
+        assert_eq!(run.args[1], fence().seatbelt_profile(&[PathBuf::from("/h/.gemini")]));
         assert_eq!(run.args[2], "/opt/bin/gemini");
         assert_eq!(run.args[3], "-p");
         assert_eq!(run.args[5..], ["-m", "m1", "--approval-mode", "plan"]);
@@ -90,7 +107,19 @@ mod tests {
 
     #[test]
     fn without_the_sandbox_a_talking_turn_is_refused() {
-        let err = launch(&ctx(false), "", Path::new("/opt/bin/gemini"), &fence(), None).unwrap_err();
+        let err = launch(&ctx(false), "", Path::new("/opt/bin/gemini"), &fence(), &[], None).unwrap_err();
         assert!(err.to_string().contains("macOS's sandbox"));
+    }
+
+    // G16.2: Gemini may write only where it keeps its own state.
+    #[test]
+    fn gemini_writes_only_its_own_state_folders() {
+        let home = Path::new("/Users/p");
+        let temp = Path::new("/private/var/folders/xy/abc/T");
+        let all = state_folders(home, None, temp);
+        let want: Vec<PathBuf> = ["/Users/p/.gemini", "/Users/p/.cache", "/Users/p/.npm", "/private/var/folders/xy/abc/T", "/dev", "/private/var/folders/xy/abc/C"].iter().map(PathBuf::from).collect();
+        assert_eq!(all, want);
+        assert_eq!(state_folders(home, Some(Path::new("/elsewhere")), Path::new("/tmp"))[0], PathBuf::from("/elsewhere/.gemini"));
+        assert!(!state_folders(home, None, Path::new("/tmp")).iter().any(|p| p.ends_with("C")));
     }
 }

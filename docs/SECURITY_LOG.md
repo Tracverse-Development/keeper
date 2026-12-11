@@ -76,4 +76,4 @@ Append-only. `### YYYY-MM-DD — title` with **Where / Severity / Status** bulle
 ### 2026-12-11 — Talking engines could read Keeper's own secrets
 - **Where:** Keeper, `brain/engines/codex.rs` and `gemini.rs` talking turns (DESK-READ-ENGINES-001).
 - **Severity:** Medium (a prompt-injected chat turn could read the node token and settings and repeat them back).
-- **Status:** Fixed (FIX-0081): the OS sandbox fences Codex and Gemini off Keeper's places; Gemini refused where no sandbox exists. End-to-end model run still owed (no signed-in Codex, no Gemini here).
+- **Status:** Fixed (FIX-0081, writes narrowed by FIX-0083): the OS sandbox fences Codex and Gemini off Keeper's places; Gemini refused where no sandbox exists. End-to-end model run still owed (no signed-in Codex, no Gemini here).

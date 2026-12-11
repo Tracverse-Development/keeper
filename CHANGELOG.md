@@ -14,7 +14,7 @@ refinements.
 - **Clearer words when macOS stands in the way.** If you said no when macOS asked whether Keeper may control an app, Keeper now names the app and where to switch it on; if macOS's question went unanswered (it can hide behind other windows), Keeper says so and asks you to answer it. Setup now also asks about Notes, so "make a note" works straight away (FIX-0082).
 
 ### Security
-- **Codex and Gemini can no longer read Keeper's own files.** When they only talk (they don't act since 0.32), your Mac's sandbox now keeps them out of Keeper's settings, keys and memory node, the same places Claude Code is kept out of. Gemini needs that sandbox to talk at all, so off a Mac it asks you to choose another brain (FIX-0081).
+- **Codex and Gemini can no longer read Keeper's own files.** When they only talk (they don't act since 0.32), your Mac's sandbox now keeps them out of Keeper's settings, keys and memory node, the same places Claude Code is kept out of. Gemini needs that sandbox to talk at all, so off a Mac it asks you to choose another brain (FIX-0081). Gemini can also write only to its own folders while it talks (FIX-0083).
 
 ## [0.32.0] - 2026-12-11
 

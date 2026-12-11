@@ -53,10 +53,15 @@ impl Fence {
         ]
     }
 
-    /// The `sandbox-exec` profile: everything allowed except reading or writing a fenced place;
-    /// the workspace is opened again (the last matching rule wins).
-    pub fn seatbelt_profile(&self) -> String {
-        let mut p = String::from("(version 1)\n(allow default)\n");
+    /// The `sandbox-exec` profile: writing is refused everywhere except `writable` (the folders
+    /// the engine keeps its own state in) and the workspace; reading is allowed except in a fenced
+    /// place; the workspace is opened again at the end (the last matching rule wins). Network and
+    /// system services stay as they are (the engine needs its provider and the keychain).
+    pub fn seatbelt_profile(&self, writable: &[PathBuf]) -> String {
+        let mut p = String::from("(version 1)\n(allow default)\n(deny file-write* (subpath \"/\"))\n");
+        for place in writable.iter().map(|w| real(w)) {
+            p.push_str(&format!("(allow file-write* (subpath {}))\n", scheme(&place)));
+        }
         for place in &self.closed {
             p.push_str(&format!("(deny file-read* file-write* (subpath {}))\n", scheme(place)));
         }
@@ -105,8 +110,10 @@ mod tests {
 
     #[test]
     fn the_seatbelt_profile_denies_each_place_then_opens_the_workspace_last() {
-        let p = fence().seatbelt_profile();
-        assert!(p.starts_with("(version 1)\n(allow default)\n"));
+        let p = fence().seatbelt_profile(&[PathBuf::from("/nowhere/.gemini")]);
+        assert!(p.starts_with("(version 1)\n(allow default)\n(deny file-write* (subpath \"/\"))\n(allow file-write* (subpath \"/nowhere/.gemini\"))\n"));
+        // Keeper's places are closed after the writable list, so listing one cannot reopen it.
+        assert!(p.find("(allow file-write* (subpath \"/nowhere/.gemini\"))").unwrap() < p.find("(deny file-read* file-write* (subpath \"/nowhere/Keeper\"))").unwrap());
         assert!(p.contains("(deny file-read* file-write* (subpath \"/nowhere/Keeper\"))"));
         assert!(p.contains("(deny file-read* file-write* (subpath \"/nowhere/.dkg\"))"));
         assert!(p.trim_end().ends_with("(allow file-read* file-write* (subpath \"/nowhere/Keeper/workspace\"))"));
@@ -124,7 +131,7 @@ mod tests {
         std::fs::remove_dir_all(&tmp).unwrap();
 
         let odd = Fence::around(&[PathBuf::from("/a\"b\\c")], Path::new("/w"));
-        assert!(odd.seatbelt_profile().contains(r#"(subpath "/a\"b\\c")"#));
+        assert!(odd.seatbelt_profile(&[]).contains(r#"(subpath "/a\"b\\c")"#));
         assert!(odd.codex_args()[1].contains(r#""/a\"b\\c"="none""#));
     }
 
@@ -139,13 +146,21 @@ mod tests {
         std::fs::write(home.join("token"), "secret").unwrap();
         std::fs::write(home.join("workspace/note"), "ok").unwrap();
         std::os::unix::fs::symlink(home.join("token"), tmp.join("link")).unwrap();
-        let profile = Fence::around(&[home.clone()], &home.join("workspace")).seatbelt_profile();
+        let state = tmp.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let profile = Fence::around(&[home.clone()], &home.join("workspace")).seatbelt_profile(&[state.clone()]);
         let runner = crate::platform::sandbox_runner().expect("every Mac has sandbox-exec");
         let cat = |p: &Path| std::process::Command::new(&runner).args(["-p", &profile, "/bin/cat"]).arg(p).output().unwrap();
         assert!(!cat(&home.join("token")).status.success());
         assert!(!cat(&tmp.join("link")).status.success());
         let ok = cat(&home.join("workspace/note"));
         assert_eq!(String::from_utf8_lossy(&ok.stdout), "ok");
+        // Writing: only the engine's own state folder and the workspace (G16.2).
+        let touch = |p: &Path| std::process::Command::new(&runner).args(["-p", &profile, "/bin/sh", "-c", ": > \"$0\""]).arg(p).status().unwrap().success();
+        assert!(touch(&state.join("written")));
+        assert!(touch(&home.join("workspace/written")));
+        assert!(!touch(&tmp.join("elsewhere")));
+        assert!(!tmp.join("elsewhere").exists());
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 
