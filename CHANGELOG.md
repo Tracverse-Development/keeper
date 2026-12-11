@@ -11,7 +11,7 @@ refinements.
 ## [0.33.0] - 2026-12-11
 
 ### Fixed
-- **The support report keeps its history.** Right after Keeper's log rolled over, the report showed only the newest line; it now reaches back into the older file, and an unreadable character or a crash can no longer silence the log (FIX-0091).
+- **The support report keeps its history.** Right after Keeper's log rolled over, the report showed only the newest line; it now reaches back into the older file, and an unreadable character can no longer empty it (FIX-0091).
 - **Settings tells you when forgetting isn't finished.** If something you asked a keeper to forget couldn't be erased from its memory at the time, the health list says so (it's never shown meanwhile) and offers Finish now (FIX-0089).
 - **Forgetting goes further.** When you ask Keeper to forget something, Keeper's saved visual answers are erased too (any of them might mention it; they're made again when you next ask), and a question that teaches Keeper something is never saved that way (FIX-0086). This holds even if Keeper's memory couldn't be reached at that moment, and backups no longer include saved visual answers (FIX-0087). If the fact is older than Keeper's link to the chat it came from, Keeper says that chat may still mention it and that you can delete it, in chat (FIX-0086) and now also from the Forget button and the memory screen (FIX-0088).
 - The release check no longer runs its live test on a computer too busy to answer in time, and says how busy the computer was when a step times out (FIX-0085).
